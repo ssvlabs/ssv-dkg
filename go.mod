@@ -7,8 +7,8 @@ toolchain go1.27.4
 require (
 	github.com/aquasecurity/table v1.11.0
 	github.com/attestantio/go-eth2-client v0.24.1
-	github.com/drand/kyber v1.3.2
-	github.com/drand/kyber-bls12381 v0.3.4
+	github.com/drand/kyber v1.3.3
+	github.com/drand/kyber-bls12381 v0.3.5
 	github.com/ethereum/go-ethereum v1.17.0
 	github.com/ferranbt/fastssz v0.1.4
 	github.com/go-chi/chi/v5 v5.4.0
@@ -218,8 +218,8 @@ require (
 	github.com/Microsoft/go-winio v0.6.2 // indirect
 	github.com/ProjectZKM/Ziren/crates/go-runtime/zkvm_runtime v0.0.0-20251001021608-1fe7b43fc4d6 // indirect
 	github.com/andybalholm/brotli v1.2.7 // indirect
-	github.com/bits-and-blooms/bitset v1.24.4 // indirect
-	github.com/consensys/gnark-crypto v0.19.2 // indirect
+	github.com/bits-and-blooms/bitset v1.26.0 // indirect
+	github.com/consensys/gnark-crypto v0.22.0 // indirect
 	github.com/crate-crypto/go-eth-kzg v1.4.0 // indirect
 	github.com/deckarep/golang-set/v2 v2.7.0 // indirect
 	github.com/decred/dcrd/dcrec/secp256k1/v4 v4.4.0 // indirect
