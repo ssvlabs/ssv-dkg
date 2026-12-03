@@ -11,7 +11,7 @@ require (
 	github.com/drand/kyber-bls12381 v0.3.4
 	github.com/ethereum/go-ethereum v1.17.0
 	github.com/ferranbt/fastssz v0.1.4
-	github.com/go-chi/chi/v5 v5.2.5
+	github.com/go-chi/chi/v5 v5.4.0
 	github.com/go-chi/httprate v0.15.0
 	github.com/hashicorp/go-version v1.8.0
 	github.com/herumi/bls-eth-go-binary v1.37.0
