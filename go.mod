@@ -1,8 +1,8 @@
 module github.com/ssvlabs/ssv-dkg
 
-go 1.26.10
+go 1.26.11
 
-toolchain go1.27.3
+toolchain go1.27.4
 
 require (
 	github.com/aquasecurity/table v1.11.0
