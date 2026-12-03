@@ -1,5 +1,5 @@
 {
-  "baseBranchPatterns": ["unstable"],
+  "baseBranchPatterns": ["main"],
   "extends": [
     "github>ssvlabs/shared-configs//renovate/renovate.json"
   ]
