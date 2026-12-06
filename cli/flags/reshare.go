@@ -137,9 +137,8 @@ func BindGenerateReshareMsgFlags(cmd *cobra.Command) error {
 	if err != nil {
 		return fmt.Errorf("😥 failed to parse withdraw address: %w", err)
 	}
-	Network = viper.GetString("network")
-	if Network == "" {
-		return fmt.Errorf("😥 failed to get fork version flag value")
+	if err := bindNetwork(); err != nil {
+		return err
 	}
 	owner := viper.GetString("owner")
 	if owner == "" {
