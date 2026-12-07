@@ -368,7 +368,10 @@ func (c *Initiator) ReshareMessageFlowHandling(id [24]byte, signedReshare *wire.
 	return finalResults, nil
 }
 
-func (c *Initiator) StartDKG(id [24]byte, withdrawCreds []byte, ids []uint64, network eth2_key_manager_core.Network, owner common.Address, nonce, amount uint64) (*wire.DepositDataCLI, *wire.KeySharesCLI, []*wire.SignedProof, error) {
+func (c *Initiator) StartDKG(id [24]byte, withdrawCreds []byte, ids []uint64, network crypto.Network, owner common.Address, nonce, amount uint64) (*wire.DepositDataCLI, *wire.KeySharesCLI, []*wire.SignedProof, error) {
+	if _, err := crypto.NetworkFromMessage(network.ForkVersion(), network.ChainID, [20]byte(network.ContractAddress)); err != nil {
+		return nil, nil, nil, err
+	}
 	ops, err := ValidatedOperatorData(ids, c.Operators)
 	if err != nil {
 		return nil, nil, nil, err
@@ -382,10 +385,12 @@ func (c *Initiator) StartDKG(id [24]byte, withdrawCreds []byte, ids []uint64, ne
 		Operators:             ops,
 		T:                     uint64(threshold), //nolint:gosec // threshold is always small (max 9)
 		WithdrawalCredentials: withdrawCreds,
-		Fork:                  network.GenesisForkVersion(),
+		Fork:                  network.ForkVersion(),
 		Owner:                 owner,
 		Nonce:                 nonce,
 		Amount:                amount,
+		ChainID:               network.ChainID,
+		ContractAddress:       [20]byte(network.ContractAddress),
 	}
 	c.Logger.Info("Outgoing init request fields",
 		zap.String("network", hex.EncodeToString(init.Fork[:])),
@@ -406,12 +411,20 @@ func (c *Initiator) StartDKG(id [24]byte, withdrawCreds []byte, ids []uint64, ne
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	return c.CreateCeremonyResults(dkgResultsBytes, instanceID, init.Operators, init.WithdrawalCredentials, nil, init.Fork, init.Owner, init.Nonce, phase0.Gwei(init.Amount))
+	return c.CreateCeremonyResults(dkgResultsBytes, instanceID, init.Operators, init.WithdrawalCredentials, nil, init.Fork, init.Owner, init.Nonce, phase0.Gwei(init.Amount), init.ChainID, init.ContractAddress)
 }
 
 func (c *Initiator) StartResigning(id [24]byte, signedResign *wire.SignedResign) ([]*wire.DepositDataCLI, []*wire.KeySharesCLI, [][]*wire.SignedProof, error) {
 	if len(signedResign.Messages) == 0 {
 		return nil, nil, nil, errors.New("no resign messages")
+	}
+	for i, msg := range signedResign.Messages {
+		if msg.Resign == nil {
+			return nil, nil, nil, fmt.Errorf("resign message %d is empty", i)
+		}
+		if _, err := crypto.NetworkFromMessage(msg.Resign.Fork, msg.Resign.ChainID, msg.Resign.ContractAddress); err != nil {
+			return nil, nil, nil, fmt.Errorf("resign message %d: %w", i, err)
+		}
 	}
 	pub, err := spec_crypto.EncodeRSAPublicKey(&c.PrivateKey.PublicKey)
 	if err != nil {
@@ -466,6 +479,8 @@ func (c *Initiator) CreateCeremonyResults(
 	ownerAddress [20]byte,
 	nonce uint64,
 	amount phase0.Gwei,
+	chainID uint64,
+	contract [20]byte,
 ) (*wire.DepositDataCLI, *wire.KeySharesCLI, []*wire.SignedProof, error) {
 	dkgResults, err := c.parseDKGResultsFromBytes(resultsBytes)
 	if err != nil {
@@ -474,7 +489,7 @@ func (c *Initiator) CreateCeremonyResults(
 	c.Logger.Info("🏁 DKG ceremony completed, validating results...")
 	// only for resigning and resharing
 	if validatorPK != nil {
-		_, _, _, err = spec.ValidateResults(
+		_, _, _, _, err = spec.ValidateResults(
 			ops,
 			withdrawalCredentials,
 			validatorPK,
@@ -483,12 +498,14 @@ func (c *Initiator) CreateCeremonyResults(
 			nonce,
 			amount,
 			id,
+			chainID,
+			contract,
 			dkgResults)
 		if err != nil {
 			return nil, nil, nil, err
 		}
 	}
-	depositDataJson, keyshares, err := c.processDKGResultResponse(dkgResults, id, ops, withdrawalCredentials, fork, ownerAddress, nonce, amount)
+	depositDataJson, keyshares, err := c.processDKGResultResponse(dkgResults, id, ops, withdrawalCredentials, fork, ownerAddress, nonce, amount, chainID, contract)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -534,6 +551,14 @@ func (c *Initiator) StartResharing(id [24]byte, signedReshare *wire.SignedReshar
 	if len(signedReshare.Messages) == 0 {
 		return nil, nil, nil, errors.New("no reshare messages")
 	}
+	for i, msg := range signedReshare.Messages {
+		if msg.Reshare == nil {
+			return nil, nil, nil, fmt.Errorf("reshare message %d is empty", i)
+		}
+		if _, err := crypto.NetworkFromMessage(msg.Reshare.Fork, msg.Reshare.ChainID, msg.Reshare.ContractAddress); err != nil {
+			return nil, nil, nil, fmt.Errorf("reshare message %d: %w", i, err)
+		}
+	}
 	pub, err := spec_crypto.EncodeRSAPublicKey(&c.PrivateKey.PublicKey)
 	if err != nil {
 		return nil, nil, nil, err
@@ -577,7 +602,9 @@ func (c *Initiator) processDKGResultResponse(dkgResults []*spec.Result,
 	fork [4]byte,
 	ownerAddress [20]byte,
 	nonce uint64,
-	amount phase0.Gwei) (*wire.DepositDataCLI, *wire.KeySharesCLI, error) {
+	amount phase0.Gwei,
+	chainID uint64,
+	contract [20]byte) (*wire.DepositDataCLI, *wire.KeySharesCLI, error) {
 	// check results sorted by operatorID
 	sorted := sort.SliceIsSorted(dkgResults, func(p, q int) bool {
 		return dkgResults[p].OperatorID < dkgResults[q].OperatorID
@@ -589,7 +616,7 @@ func (c *Initiator) processDKGResultResponse(dkgResults []*spec.Result,
 	if err != nil {
 		return nil, nil, err
 	}
-	_, depositData, masterSigOwnerNonce, err := spec.ValidateResults(ops, withdrawalCredentials, validatorPK, fork, ownerAddress, nonce, amount, requestID, dkgResults)
+	_, depositData, masterSigOwnerNonce, _, err := spec.ValidateResults(ops, withdrawalCredentials, validatorPK, fork, ownerAddress, nonce, amount, requestID, chainID, contract, dkgResults)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -844,7 +871,10 @@ func (c *Initiator) processPongMessage(res wire.PongResult) error {
 	return nil
 }
 
-func (c *Initiator) ConstructReshareMessage(oldOperatorIDs, newOperatorIDs []uint64, validatorPub []byte, ethnetwork eth2_key_manager_core.Network, withdrawCreds []byte, owner common.Address, nonce, amount uint64, proofsData []*spec.SignedProof) (*wire.ReshareMessage, error) {
+func (c *Initiator) ConstructReshareMessage(oldOperatorIDs, newOperatorIDs []uint64, validatorPub []byte, network crypto.Network, withdrawCreds []byte, owner common.Address, nonce, amount uint64, proofsData []*spec.SignedProof) (*wire.ReshareMessage, error) {
+	if _, err := crypto.NetworkFromMessage(network.ForkVersion(), network.ChainID, [20]byte(network.ContractAddress)); err != nil {
+		return nil, err
+	}
 	if len(proofsData) == 0 {
 		return nil, fmt.Errorf("🤖 proofs are empty")
 	}
@@ -875,11 +905,13 @@ func (c *Initiator) ConstructReshareMessage(oldOperatorIDs, newOperatorIDs []uin
 		NewOperators:          newOps,
 		OldT:                  uint64(len(oldOperatorIDs) - ((len(oldOperatorIDs) - 1) / 3)), //nolint:gosec // operator count is always small
 		NewT:                  uint64(len(newOperatorIDs) - ((len(newOperatorIDs) - 1) / 3)), //nolint:gosec // operator count is always small
-		Fork:                  ethnetwork.GenesisForkVersion(),
+		Fork:                  network.ForkVersion(),
 		WithdrawalCredentials: withdrawCreds,
 		Owner:                 owner,
 		Nonce:                 nonce,
 		Amount:                amount,
+		ChainID:               network.ChainID,
+		ContractAddress:       [20]byte(network.ContractAddress),
 	}
 	return &wire.ReshareMessage{
 		Reshare: reshare,
@@ -887,7 +919,10 @@ func (c *Initiator) ConstructReshareMessage(oldOperatorIDs, newOperatorIDs []uin
 	}, nil
 }
 
-func (c *Initiator) ConstructResignMessage(operatorIDs []uint64, validatorPub []byte, ethnetwork eth2_key_manager_core.Network, withdrawCreds []byte, owner common.Address, nonce, amount uint64, proofsData []*spec.SignedProof) (*wire.ResignMessage, error) {
+func (c *Initiator) ConstructResignMessage(operatorIDs []uint64, validatorPub []byte, network crypto.Network, withdrawCreds []byte, owner common.Address, nonce, amount uint64, proofsData []*spec.SignedProof) (*wire.ResignMessage, error) {
+	if _, err := crypto.NetworkFromMessage(network.ForkVersion(), network.ChainID, [20]byte(network.ContractAddress)); err != nil {
+		return nil, err
+	}
 	if len(proofsData) == 0 {
 		return nil, fmt.Errorf("🤖 unmarshaled proofs object is empty")
 	}
@@ -903,11 +938,13 @@ func (c *Initiator) ConstructResignMessage(operatorIDs []uint64, validatorPub []
 	}
 	// create resign message
 	resign := spec.Resign{ValidatorPubKey: validatorPub,
-		Fork:                  ethnetwork.GenesisForkVersion(),
+		Fork:                  network.ForkVersion(),
 		WithdrawalCredentials: withdrawCreds,
 		Owner:                 owner,
 		Nonce:                 nonce,
-		Amount:                amount}
+		Amount:                amount,
+		ChainID:               network.ChainID,
+		ContractAddress:       [20]byte(network.ContractAddress)}
 	return &wire.ResignMessage{
 		Operators: ops,
 		Resign:    &resign,
@@ -970,14 +1007,14 @@ func (c *Initiator) createBulkResults(resultsBytes [][][]byte, signedMsg, msgIDM
 		case *wire.SignedResign:
 			msgIDMap := msgIDMap.(map[[24]byte]*spec.Resign)
 			expectedValidatorPubKey = msgIDMap[reqID].ValidatorPubKey
-			depositData, keyShares, Proofs, err = c.CreateCeremonyResults(ceremonyResult, reqID, signedMsg.Messages[0].Operators, signedMsg.Messages[0].Resign.WithdrawalCredentials, expectedValidatorPubKey, signedMsg.Messages[0].Resign.Fork, signedMsg.Messages[0].Resign.Owner, msgIDMap[reqID].Nonce, phase0.Gwei(msgIDMap[reqID].Amount))
+			depositData, keyShares, Proofs, err = c.CreateCeremonyResults(ceremonyResult, reqID, signedMsg.Messages[0].Operators, signedMsg.Messages[0].Resign.WithdrawalCredentials, expectedValidatorPubKey, signedMsg.Messages[0].Resign.Fork, signedMsg.Messages[0].Resign.Owner, msgIDMap[reqID].Nonce, phase0.Gwei(msgIDMap[reqID].Amount), msgIDMap[reqID].ChainID, msgIDMap[reqID].ContractAddress)
 			if err != nil {
 				return nil, nil, nil, err
 			}
 		case *wire.SignedReshare:
 			msgIDMap := msgIDMap.(map[[24]byte]*spec.Reshare)
 			expectedValidatorPubKey = msgIDMap[reqID].ValidatorPubKey
-			depositData, keyShares, Proofs, err = c.CreateCeremonyResults(ceremonyResult, reqID, signedMsg.Messages[0].Reshare.NewOperators, signedMsg.Messages[0].Reshare.WithdrawalCredentials, expectedValidatorPubKey, signedMsg.Messages[0].Reshare.Fork, signedMsg.Messages[0].Reshare.Owner, msgIDMap[reqID].Nonce, phase0.Gwei(msgIDMap[reqID].Amount))
+			depositData, keyShares, Proofs, err = c.CreateCeremonyResults(ceremonyResult, reqID, signedMsg.Messages[0].Reshare.NewOperators, signedMsg.Messages[0].Reshare.WithdrawalCredentials, expectedValidatorPubKey, signedMsg.Messages[0].Reshare.Fork, signedMsg.Messages[0].Reshare.Owner, msgIDMap[reqID].Nonce, phase0.Gwei(msgIDMap[reqID].Amount), msgIDMap[reqID].ChainID, msgIDMap[reqID].ContractAddress)
 			if err != nil {
 				return nil, nil, nil, err
 			}

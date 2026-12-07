@@ -63,7 +63,7 @@ var StartDKG = &cobra.Command{
 			logger.Fatal("😥 Failed to load operators: ", zap.Error(err))
 		}
 		// Resolved from the network flag through the network table when the flags were bound.
-		ethNetwork := flags.SelectedNetwork.Beacon
+		network := flags.SelectedNetwork
 		// start the ceremony
 		ctx := context.Background()
 		pool := pool.NewWithResults[*Result]().WithContext(ctx).WithFirstError().WithMaxGoroutines(maxConcurrency)
@@ -79,7 +79,7 @@ var StartDKG = &cobra.Command{
 				id := spec.NewID()
 				nonce := flags.Nonce + uint64(i)
 				// Perform the ceremony.
-				depositData, keyShares, proofs, err := dkgInitiator.StartDKG(id, flags.WithdrawalCredentials(), operatorIDs, ethNetwork, flags.OwnerAddress, nonce, flags.Amount)
+				depositData, keyShares, proofs, err := dkgInitiator.StartDKG(id, flags.WithdrawalCredentials(), operatorIDs, network, flags.OwnerAddress, nonce, flags.Amount)
 				if err != nil {
 					return nil, err
 				}

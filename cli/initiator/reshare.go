@@ -72,7 +72,7 @@ var GenerateReshareMsg = &cobra.Command{
 			}
 		}
 		// Resolved from the network flag through the network table when the flags were bound.
-		ethNetwork := flags.SelectedNetwork.Beacon
+		network := flags.SelectedNetwork
 		rMsgs := []*wire.ReshareMessage{}
 		for i := 0; i < len(signedProofs); i++ {
 			nonce := flags.Nonce + uint64(i)
@@ -81,7 +81,7 @@ var GenerateReshareMsg = &cobra.Command{
 				oldOperatorIDs,
 				newOperatorIDs,
 				signedProofs[i][0].Proof.ValidatorPubKey,
-				ethNetwork,
+				network,
 				flags.WithdrawalCredentials(),
 				flags.OwnerAddress,
 				nonce,
@@ -172,7 +172,7 @@ var StartReshare = &cobra.Command{
 			}
 		}
 		// Resolved from the network flag through the network table when the flags were bound.
-		ethNetwork := flags.SelectedNetwork.Beacon
+		network := flags.SelectedNetwork
 		signatures, err := cli_utils.SignaturesStringToBytes(flags.Signatures)
 		if err != nil {
 			logger.Fatal("😥 Failed to load signatures: ", zap.Error(err))
@@ -185,7 +185,7 @@ var StartReshare = &cobra.Command{
 				oldOperatorIDs,
 				newOperatorIDs,
 				signedProofs[i][0].Proof.ValidatorPubKey,
-				ethNetwork,
+				network,
 				flags.WithdrawalCredentials(),
 				flags.OwnerAddress,
 				nonce,

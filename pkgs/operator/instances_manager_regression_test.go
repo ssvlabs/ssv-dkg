@@ -525,7 +525,7 @@ func TestResignBatchUsesEachMessageOperatorSet(t *testing.T) {
 
 	signedResign := &wire.SignedResign{
 		Messages: []*wire.ResignMessage{
-			env.validResignMessage(t, contractOwner, bytesRepeat(0xAA, 48)),
+			env.validResignMessage(t, contractOwner, blsSharePubKey(t)),
 			foreign,
 		},
 		Signature: bytesRepeat(0x00, 65),

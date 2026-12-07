@@ -584,17 +584,49 @@ var fixtureOperatorSKs = []string{
 	fixtures.TestOperator13SK,
 }
 
-var fixtureCeremonyProofs = map[int][]spec.SignedProof{
-	4:  {fixtures.TestOperator1Proof4Operators, fixtures.TestOperator2Proof4Operators, fixtures.TestOperator3Proof4Operators, fixtures.TestOperator4Proof4Operators},
-	7:  {fixtures.TestOperator1Proof7Operators, fixtures.TestOperator2Proof7Operators, fixtures.TestOperator3Proof7Operators, fixtures.TestOperator4Proof7Operators, fixtures.TestOperator5Proof7Operators, fixtures.TestOperator6Proof7Operators, fixtures.TestOperator7Proof7Operators},
-	10: {fixtures.TestOperator1Proof10Operators, fixtures.TestOperator2Proof10Operators, fixtures.TestOperator3Proof10Operators, fixtures.TestOperator4Proof10Operators, fixtures.TestOperator5Proof10Operators, fixtures.TestOperator6Proof10Operators, fixtures.TestOperator7Proof10Operators, fixtures.TestOperator8Proof10Operators, fixtures.TestOperator9Proof10Operators, fixtures.TestOperator10Proof10Operators},
-	13: {fixtures.TestOperator1Proof13Operators, fixtures.TestOperator2Proof13Operators, fixtures.TestOperator3Proof13Operators, fixtures.TestOperator4Proof13Operators, fixtures.TestOperator5Proof13Operators, fixtures.TestOperator6Proof13Operators, fixtures.TestOperator7Proof13Operators, fixtures.TestOperator8Proof13Operators, fixtures.TestOperator9Proof13Operators, fixtures.TestOperator10Proof13Operators, fixtures.TestOperator11Proof13Operators, fixtures.TestOperator12Proof13Operators, fixtures.TestOperator13Proof13Operators},
+// fixtureShares are the fixture validators' key shares, by committee size and operator.
+var fixtureShares = map[int][]string{
+	4:  {fixtures.TestValidator4OperatorsShare1, fixtures.TestValidator4OperatorsShare2, fixtures.TestValidator4OperatorsShare3, fixtures.TestValidator4OperatorsShare4},
+	7:  {fixtures.TestValidator7OperatorsShare1, fixtures.TestValidator7OperatorsShare2, fixtures.TestValidator7OperatorsShare3, fixtures.TestValidator7OperatorsShare4, fixtures.TestValidator7OperatorsShare5, fixtures.TestValidator7OperatorsShare6, fixtures.TestValidator7OperatorsShare7},
+	10: {fixtures.TestValidator10OperatorsShare1, fixtures.TestValidator10OperatorsShare2, fixtures.TestValidator10OperatorsShare3, fixtures.TestValidator10OperatorsShare4, fixtures.TestValidator10OperatorsShare5, fixtures.TestValidator10OperatorsShare6, fixtures.TestValidator10OperatorsShare7, fixtures.TestValidator10OperatorsShare8, fixtures.TestValidator10OperatorsShare9, fixtures.TestValidator10OperatorsShare10},
+	13: {fixtures.TestValidator13OperatorsShare1, fixtures.TestValidator13OperatorsShare2, fixtures.TestValidator13OperatorsShare3, fixtures.TestValidator13OperatorsShare4, fixtures.TestValidator13OperatorsShare5, fixtures.TestValidator13OperatorsShare6, fixtures.TestValidator13OperatorsShare7, fixtures.TestValidator13OperatorsShare8, fixtures.TestValidator13OperatorsShare9, fixtures.TestValidator13OperatorsShare10, fixtures.TestValidator13OperatorsShare11, fixtures.TestValidator13OperatorsShare12, fixtures.TestValidator13OperatorsShare13},
 }
 
+var fixtureValidators = map[int]string{
+	4: fixtures.TestValidator4Operators, 7: fixtures.TestValidator7Operators,
+	10: fixtures.TestValidator10Operators, 13: fixtures.TestValidator13Operators,
+}
+
+var (
+	fixtureProofsMu    sync.Mutex
+	fixtureProofsCache = map[int][]spec.SignedProof{}
+)
+
+// fixtureProofs returns the ceremony proofs a stored n-operator ceremony of a fixture validator
+// holds: each fixture operator's share encrypted to that operator's key, in the encoding ceremonies
+// write, and signed by that operator. Each call returns fresh copies of the signed proofs.
 func fixtureProofs(n int) []*spec.SignedProof {
+	fixtureProofsMu.Lock()
+	defer fixtureProofsMu.Unlock()
+	if _, ok := fixtureProofsCache[n]; !ok {
+		validatorPK := fixtures.ShareSK(fixtureValidators[n]).GetPublicKey().Serialize()
+		wc := spec_crypto.WithdrawalCredentials(spec_crypto.ETH1WithdrawalPrefix, fixtures.TestOwnerAddress)
+		var proofs []spec.SignedProof
+		for i := 0; i < n; i++ {
+			res, err := spec.BuildResult(uint64(i+1), [24]byte{}, fixtures.ShareSK(fixtureShares[n][i]), //nolint:gosec // small test values
+				fixtures.OperatorSK(fixtureOperatorSKs[i]), validatorPK, fixtures.TestOwnerAddress, wc,
+				[4]byte{0x10, 0x00, 0x09, 0x10}, 0, phase0.Gwei(spec_crypto.MIN_ACTIVATION_BALANCE),
+				560048, [20]byte(common.HexToAddress("0x58410Bef803ECd7E63B23664C586A6DB72DAf59c")))
+			if err != nil {
+				panic(err)
+			}
+			proofs = append(proofs, res.SignedProof)
+		}
+		fixtureProofsCache[n] = proofs
+	}
 	out := make([]*spec.SignedProof, n)
-	for i := range fixtureCeremonyProofs[n] {
-		p := fixtureCeremonyProofs[n][i]
+	for i := range fixtureProofsCache[n] {
+		p := fixtureProofsCache[n][i]
 		out[i] = &p
 	}
 	return out

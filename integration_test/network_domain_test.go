@@ -151,7 +151,17 @@ func TestCeremoniesCarryDeployment(t *testing.T) {
 				require.NoError(t, validator.ValidateResults(dd, ks[0], ps, 1, e.owner, 1, e.withdraw))
 				requireAllInstancesOn(t, e, ids, network)
 
-				newIDs := all[1 : n+1]
+				// the old and new committees of a reshare together hold at most 13 operators, the
+				// most one request carries, so the 13-operator committee reshares to 10 operators
+				newN := n
+				if n == 13 {
+					newN = 10
+				}
+				newIDs := all[1 : newN+1]
+				union := all[:n+1]
+				if n == 13 {
+					union = all[:13]
+				}
 				shMsg, err := e.clnt.ConstructReshareMessage(ids, newIDs, proofs[0].Proof.ValidatorPubKey, network, eth1Creds(e.withdraw), e.owner, 2, uint64(spec_crypto.MIN_ACTIVATION_BALANCE), proofs)
 				require.NoError(t, err)
 				require.Equal(t, network.ChainID, shMsg.Reshare.ChainID)
@@ -161,7 +171,7 @@ func TestCeremoniesCarryDeployment(t *testing.T) {
 				require.NoError(t, validator.ValidateResults(dd, ks[0], ps, 1, e.owner, 2, e.withdraw))
 				require.Len(t, ps[0], len(newIDs), "one proof from every new operator")
 				require.Equal(t, newIDs, ks[0].Shares[0].Payload.OperatorIDs)
-				requireAllInstancesOn(t, e, all[:n+1], network)
+				requireAllInstancesOn(t, e, union, network)
 			})
 		}
 	}

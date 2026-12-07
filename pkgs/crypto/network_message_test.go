@@ -53,7 +53,7 @@ func TestNetworkFromMessageEnabled(t *testing.T) {
 			require.Equal(t, msgHoodiChain, n.ChainID)
 			require.Equal(t, common.Address(tc.contract), n.ContractAddress)
 			require.Equal(t, msgHoodiFork, n.ForkVersion())
-			require.Equal(t, msgHoodiFork, n.Beacon.GenesisForkVersion())
+			require.Equal(t, msgHoodiFork, [4]byte(n.Beacon.GenesisForkVersion()))
 			require.True(t, n.Supported)
 
 			// The entry resolved by name is the same entry.

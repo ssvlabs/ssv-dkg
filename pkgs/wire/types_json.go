@@ -334,6 +334,8 @@ type ResignJSON struct {
 	Owner                 string `json:"owner"`
 	Nonce                 uint64 `json:"nonce"`
 	Amount                uint64 `json:"amount"`
+	ChainID               uint64 `json:"chainId"`
+	ContractAddress       string `json:"contractAddress"`
 }
 
 func (r *Resign) ToSpecResign() *spec.Resign {
@@ -351,7 +353,23 @@ func (r *Resign) MarshalJSON() ([]byte, error) {
 		WithdrawalCredentials: hex.EncodeToString(r.WithdrawalCredentials),
 		Owner:                 hex.EncodeToString(r.Owner[:]),
 		Nonce:                 r.Nonce,
+		ChainID:               r.ChainID,
+		ContractAddress:       hex.EncodeToString(r.ContractAddress[:]),
 	})
+}
+
+// decodeContractAddress decodes a hex SSV contract address of exactly 20 bytes, or an absent one.
+func decodeContractAddress(s string) ([20]byte, error) {
+	var out [20]byte
+	b, err := hex.DecodeString(s)
+	if err != nil {
+		return out, fmt.Errorf("invalid contract address %s", err.Error())
+	}
+	if len(b) != 0 && len(b) != len(out) {
+		return out, fmt.Errorf("invalid contract address length %d", len(b))
+	}
+	copy(out[:], b)
+	return out, nil
 }
 
 func (r *Resign) UnmarshalJSON(data []byte) error {
@@ -380,6 +398,10 @@ func (r *Resign) UnmarshalJSON(data []byte) error {
 	}
 	copy(r.Owner[:], owner)
 	r.Nonce = resJSON.Nonce
+	r.ChainID = resJSON.ChainID
+	if r.ContractAddress, err = decodeContractAddress(resJSON.ContractAddress); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -461,6 +483,8 @@ func (r *Reshare) MarshalJSON() ([]byte, error) {
 		WithdrawalCredentials: hex.EncodeToString(r.WithdrawalCredentials),
 		Owner:                 hex.EncodeToString(r.Owner[:]),
 		Nonce:                 r.Nonce,
+		ChainID:               r.ChainID,
+		ContractAddress:       hex.EncodeToString(r.ContractAddress[:]),
 	})
 }
 
@@ -485,6 +509,10 @@ type ReshareJSON struct {
 	Nonce uint64 `json:"nonce"`
 	// Amount in Gwei (https://eips.ethereum.org/EIPS/eip-7251)
 	Amount uint64 `json:"amount"`
+	// ChainID of the execution chain of the SSV network
+	ChainID uint64 `json:"chainId"`
+	// ContractAddress of the SSV network contract
+	ContractAddress string `json:"contractAddress"`
 }
 
 func (r *Reshare) UnmarshalJSON(data []byte) error {
@@ -514,6 +542,10 @@ func (r *Reshare) UnmarshalJSON(data []byte) error {
 	copy(r.Owner[:], owner)
 
 	r.Nonce = resJSON.Nonce
+	r.ChainID = resJSON.ChainID
+	if r.ContractAddress, err = decodeContractAddress(resJSON.ContractAddress); err != nil {
+		return err
+	}
 
 	r.OldT = resJSON.OldT
 	r.NewT = resJSON.NewT

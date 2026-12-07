@@ -31,6 +31,10 @@ func (s *Switch) CreateInstance(reqID [24]byte, operators []*spec.Operator, mess
 	if s.OperatorID != operatorID {
 		return nil, nil, fmt.Errorf("wrong operator ID: want %d, got %d", s.OperatorID, operatorID)
 	}
+	network, err := messageNetwork(message)
+	if err != nil {
+		return nil, nil, err
+	}
 	bchan := make(chan []byte, 1)
 	broadcast := func(msg []byte) error {
 		bchan <- msg
@@ -47,6 +51,7 @@ func (s *Switch) CreateInstance(reqID [24]byte, operators []*spec.Operator, mess
 		InitiatorPublicKey: initiatorPublicKey,
 		OperatorSecretKey:  s.PrivateKey,
 		Version:            s.Version,
+		Network:            network,
 	}
 	owner := dkg.New(&opts)
 	var resp *wire.Transport
@@ -100,6 +105,9 @@ func (s *Switch) InitInstance(reqID [24]byte, initMsg *wire.Transport, initiator
 	init := &spec.Init{}
 	if err := init.UnmarshalSSZ(initMsg.Data); err != nil {
 		return nil, fmt.Errorf("failed to ssz unmarshal message: probably an upgrade to latest version needed: %w", err)
+	}
+	if _, err := crypto.NetworkFromMessage(init.Fork, init.ChainID, init.ContractAddress); err != nil {
+		return nil, fmt.Errorf("init: %w", err)
 	}
 	if err := spec.ValidateInitMessage(init); err != nil {
 		return nil, err
@@ -155,6 +163,59 @@ func (s *Switch) cleanInstances() int {
 // unmarshalled and its message carries no ceremony data.
 var ErrVersionMismatch = errors.New("wrong version")
 
+// ErrNodeChainMismatch reports that a resign or reshare message names a chain other than the one
+// this operator's Ethereum node serves.
+var ErrNodeChainMismatch = errors.New("message chain ID differs from the node's chain ID")
+
+// nodeChainTimeout bounds the chain ID query to the operator's Ethereum node.
+const nodeChainTimeout = 10 * time.Second
+
+// messageNetwork returns the enabled network a ceremony message names.
+func messageNetwork(message interface{}) (crypto.Network, error) {
+	switch msg := message.(type) {
+	case *spec.Init:
+		return crypto.NetworkFromMessage(msg.Fork, msg.ChainID, msg.ContractAddress)
+	case *wire.ResignMessage:
+		if msg.Resign == nil {
+			return crypto.Network{}, fmt.Errorf("resign message is empty")
+		}
+		return crypto.NetworkFromMessage(msg.Resign.Fork, msg.Resign.ChainID, msg.Resign.ContractAddress)
+	case *wire.ReshareMessage:
+		if msg.Reshare == nil {
+			return crypto.Network{}, fmt.Errorf("reshare message is empty")
+		}
+		return crypto.NetworkFromMessage(msg.Reshare.Fork, msg.Reshare.ChainID, msg.Reshare.ContractAddress)
+	default:
+		return crypto.Network{}, fmt.Errorf("cant determine the ceremony message type")
+	}
+}
+
+// checkBatchNetworks requires every message of a batch to name an enabled network and the chain
+// this operator's node serves. The node is queried only after every message names an enabled
+// network.
+func (s *Switch) checkBatchNetworks(operationType string, messages []interface{}) error {
+	chains := make([]uint64, 0, len(messages))
+	for i, m := range messages {
+		n, err := messageNetwork(m)
+		if err != nil {
+			return fmt.Errorf("%s: message %d: %w", operationType, i, err)
+		}
+		chains = append(chains, n.ChainID)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), nodeChainTimeout)
+	defer cancel()
+	nodeChain, err := s.EthClient.ChainID(ctx)
+	if err != nil {
+		return fmt.Errorf("%s: failed to get the chain ID of the node: %w", operationType, err)
+	}
+	for i, c := range chains {
+		if !nodeChain.IsUint64() || nodeChain.Uint64() != c {
+			return fmt.Errorf("%s: message %d: %w: node chain ID %s, message chain ID %d", operationType, i, ErrNodeChainMismatch, nodeChain.String(), c)
+		}
+	}
+	return nil
+}
+
 // HandleInstanceOperation handles both Resign and Reshare operations.
 func (s *Switch) HandleInstanceOperation(reqID [24]byte, transportMsg *wire.Transport, initiatorPub, initiatorSignature []byte, operationType string) ([][]byte, error) {
 	if !bytes.Equal(transportMsg.Version, s.Version) {
@@ -188,6 +249,13 @@ func (s *Switch) HandleInstanceOperation(reqID [24]byte, transportMsg *wire.Tran
 		}
 		if len(signedResign.Messages) == 0 {
 			return nil, fmt.Errorf("%s: no resign messages", operationType)
+		}
+		batch := make([]interface{}, 0, len(signedResign.Messages))
+		for _, m := range signedResign.Messages {
+			batch = append(batch, m)
+		}
+		if err := s.checkBatchNetworks(operationType, batch); err != nil {
+			return nil, err
 		}
 		hexString, err := utils.GetMessageString(signedResign.Messages)
 		if err != nil {
@@ -245,6 +313,13 @@ func (s *Switch) HandleInstanceOperation(reqID [24]byte, transportMsg *wire.Tran
 		}
 		if len(signedReshare.Messages) == 0 {
 			return nil, fmt.Errorf("%s: no reshare messages", operationType)
+		}
+		batch := make([]interface{}, 0, len(signedReshare.Messages))
+		for _, m := range signedReshare.Messages {
+			batch = append(batch, m)
+		}
+		if err := s.checkBatchNetworks(operationType, batch); err != nil {
+			return nil, err
 		}
 		hexString, err := utils.GetMessageString(signedReshare.Messages)
 		if err != nil {
