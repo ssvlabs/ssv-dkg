@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -58,6 +59,11 @@ func ValidateResultsDir(dir string, validatorCount int, ownerAddress common.Addr
 		if aggregatedLayout, err = wire.KeysharesVersionLayout(results.AggregatedKeyShares.Version); err != nil {
 			return fmt.Errorf("aggregated keyshares: %w", err)
 		}
+	}
+	// The validators of a v2.0.0 directory are taken in the order of the owner nonces their
+	// directory names carry, so that 1000000 follows 999999. Legacy directories keep name order.
+	if validatorCount > 1 && aggregatedLayout == wire.SharePoPLayout {
+		sort.SliceStable(results.Validators, func(i, j int) bool { return results.Validators[i].Nonce < results.Validators[j].Nonce })
 	}
 
 	// Load validator data.
