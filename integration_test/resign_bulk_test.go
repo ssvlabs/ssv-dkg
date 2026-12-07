@@ -66,7 +66,7 @@ func TestBulkResignHappyFlows(t *testing.T) {
 				require.NoError(t, err)
 				rMsg, err := clnt.ConstructResignMessage(
 					tc.opIDs,
-					signedProofs[0][0].Proof.ValidatorPubKey, "mainnet", eth1Creds(env.withdraw),
+					signedProofs[0][0].Proof.ValidatorPubKey, testNetwork, eth1Creds(env.withdraw),
 					env.owner, 10, tc.amount, signedProofs[0],
 				)
 				require.NoError(t, err)

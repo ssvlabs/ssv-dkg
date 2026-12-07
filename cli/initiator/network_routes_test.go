@@ -171,6 +171,8 @@ type spyRequest struct {
 	nonces   []uint64
 	valPubs  [][]byte
 	newOpIDs [][]uint64
+	chainIDs []uint64
+	contract [][20]byte
 	decodeOK bool
 }
 
@@ -217,6 +219,8 @@ func decodeSpyRequest(path string, body []byte) spyRequest {
 		req.forks = append(req.forks, init.Fork)
 		req.owners = append(req.owners, init.Owner)
 		req.nonces = append(req.nonces, init.Nonce)
+		req.chainIDs = append(req.chainIDs, init.ChainID)
+		req.contract = append(req.contract, init.ContractAddress)
 	case wire.SignedResignMessageType:
 		sr := &wire.SignedResign{}
 		if err := sr.UnmarshalSSZ(st.Message.Data); err != nil {
@@ -227,6 +231,8 @@ func decodeSpyRequest(path string, body []byte) spyRequest {
 			req.owners = append(req.owners, m.Resign.Owner)
 			req.nonces = append(req.nonces, m.Resign.Nonce)
 			req.valPubs = append(req.valPubs, m.Resign.ValidatorPubKey)
+			req.chainIDs = append(req.chainIDs, m.Resign.ChainID)
+			req.contract = append(req.contract, m.Resign.ContractAddress)
 		}
 	case wire.SignedReshareMessageType:
 		sr := &wire.SignedReshare{}
@@ -238,6 +244,8 @@ func decodeSpyRequest(path string, body []byte) spyRequest {
 			req.owners = append(req.owners, m.Reshare.Owner)
 			req.nonces = append(req.nonces, m.Reshare.Nonce)
 			req.valPubs = append(req.valPubs, m.Reshare.ValidatorPubKey)
+			req.chainIDs = append(req.chainIDs, m.Reshare.ChainID)
+			req.contract = append(req.contract, m.Reshare.ContractAddress)
 			var ids []uint64
 			for _, op := range m.Reshare.NewOperators {
 				ids = append(ids, op.ID)
@@ -417,7 +425,8 @@ func TestRouteSendsSelectedNetwork(t *testing.T) {
 }
 
 // The message-generation commands work offline: with an enabled network they send nothing and write
-// the hash of the messages built for the Hoodi beacon fork version, computed here independently.
+// the hash of the messages built for the Hoodi beacon fork version and the selected deployment's
+// chain ID and contract, computed here independently.
 func TestRouteWritesHashForSelectedNetwork(t *testing.T) {
 	f := loadRouteFixture(t)
 	creds := spec_crypto.WithdrawalCredentials(spec_crypto.ETH1WithdrawalPrefix, fixtureWithdraw)
@@ -433,6 +442,7 @@ func TestRouteWritesHashForSelectedNetwork(t *testing.T) {
 			Owner:                 fixtureOwner,
 			Nonce:                 fixtureNonce,
 			Amount:                amount,
+			ChainID:               hoodiChainID,
 		},
 		Proofs: f.proofs,
 	}
@@ -448,6 +458,7 @@ func TestRouteWritesHashForSelectedNetwork(t *testing.T) {
 			Owner:                 fixtureOwner,
 			Nonce:                 fixtureNonce,
 			Amount:                amount,
+			ChainID:               hoodiChainID,
 		},
 		Proofs: f.proofs,
 	}
@@ -456,7 +467,15 @@ func TestRouteWritesHashForSelectedNetwork(t *testing.T) {
 		require.NoError(t, err)
 		return hex.EncodeToString(eth_crypto.Keccak256(b))
 	}
-	want := map[string]string{"generate-resign-msg": hashOf(resign), "generate-reshare-msg": hashOf(reshare)}
+	want := map[string]map[string]string{"generate-resign-msg": {}, "generate-reshare-msg": {}}
+	for network, contract := range hoodiContracts {
+		resign.Resign.ContractAddress = contract
+		reshare.Reshare.ContractAddress = contract
+		want["generate-resign-msg"][network] = hashOf(resign)
+		want["generate-reshare-msg"][network] = hashOf(reshare)
+	}
+	require.NotEqual(t, want["generate-resign-msg"]["hoodi"], want["generate-resign-msg"]["hoodi-stage"])
+	require.NotEqual(t, want["generate-reshare-msg"]["hoodi"], want["generate-reshare-msg"]["hoodi-stage"])
 	file := map[string]string{"generate-resign-msg": "resign.txt", "generate-reshare-msg": "reshare.txt"}
 
 	for _, route := range []string{"generate-resign-msg", "generate-reshare-msg"} {
@@ -470,7 +489,7 @@ func TestRouteWritesHashForSelectedNetwork(t *testing.T) {
 				require.Empty(t, spy.requests())
 				got, err := os.ReadFile(filepath.Join(res.dir, "out", file[route]))
 				require.NoError(t, err)
-				require.Equal(t, want[route], string(got))
+				require.Equal(t, want[route][network], string(got))
 			})
 		}
 	}

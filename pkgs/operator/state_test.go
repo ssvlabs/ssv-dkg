@@ -63,9 +63,12 @@ func TestCreateInstance(t *testing.T) {
 		priv, _, err := spec_crypto.GenerateRSAKeys()
 		require.NoError(t, err)
 		init := &spec.Init{
-			Operators: ops,
-			Owner:     common.HexToAddress("0x0000000"),
-			Nonce:     1,
+			Operators:       ops,
+			Owner:           common.HexToAddress("0x0000000"),
+			Nonce:           1,
+			Fork:            testFork,
+			ChainID:         testChainID,
+			ContractAddress: testContract,
 		}
 
 		inst, resp, err := s.State.CreateInstance(reqID, init.Operators, init, &priv.PublicKey)
@@ -116,6 +119,9 @@ func TestInitInstance(t *testing.T) {
 		Owner:                 common.HexToAddress("0x0000001"),
 		Nonce:                 1,
 		Amount:                uint64(spec_crypto.MIN_ACTIVATION_BALANCE),
+		Fork:                  testFork,
+		ChainID:               testChainID,
+		ContractAddress:       testContract,
 		T:                     3,
 		WithdrawalCredentials: spec_crypto.WithdrawalCredentials(spec_crypto.ETH1WithdrawalPrefix, common.HexToAddress("0x0000000000000000000000000000000000000001")),
 	}
@@ -189,6 +195,7 @@ func TestSwitch_cleanInstances(t *testing.T) {
 	pkBytes, err := spec_crypto.EncodeRSAPublicKey(operatorPubKey)
 	require.NoError(t, err)
 	stubClient := &stubs.Client{
+		ChainIDValue: testChainID,
 		CallContractF: func(call ethereum.CallMsg) ([]byte, error) {
 			return nil, nil
 		},
@@ -208,6 +215,9 @@ func TestSwitch_cleanInstances(t *testing.T) {
 		Owner:                 common.HexToAddress("0x0000001"),
 		Nonce:                 1,
 		Amount:                uint64(spec_crypto.MIN_ACTIVATION_BALANCE),
+		Fork:                  testFork,
+		ChainID:               testChainID,
+		ContractAddress:       testContract,
 		WithdrawalCredentials: spec_crypto.WithdrawalCredentials(spec_crypto.ETH1WithdrawalPrefix, common.HexToAddress("0x0000000000000000000000000000000000000001")),
 		T:                     3,
 	}
@@ -252,9 +262,12 @@ func TestCrashByMaliciousOperatorAtInit(t *testing.T) {
 	priv, _, err := spec_crypto.GenerateRSAKeys()
 	require.NoError(t, err)
 	init := &spec.Init{
-		Operators: ops,
-		Owner:     common.HexToAddress("0x0000000"),
-		Nonce:     1,
+		Operators:       ops,
+		Owner:           common.HexToAddress("0x0000000"),
+		Nonce:           1,
+		Fork:            testFork,
+		ChainID:         testChainID,
+		ContractAddress: testContract,
 	}
 
 	inst, resp, err := s.State.CreateInstance(reqID, init.Operators, init, &priv.PublicKey)
@@ -322,6 +335,9 @@ func TestCrashByMaliciousOperatorAtReshare(t *testing.T) {
 			Owner:                 common.HexToAddress("0xdcc846fa10c7cfce9e6eb37e06ed93b666cfc5e9"),
 			Nonce:                 1,
 			Amount:                uint64(spec_crypto.MIN_ACTIVATION_BALANCE),
+			Fork:                  testFork,
+			ChainID:               testChainID,
+			ContractAddress:       testContract,
 		},
 		Proofs: signedProofs[0],
 	}

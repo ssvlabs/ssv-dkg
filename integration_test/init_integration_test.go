@@ -45,7 +45,7 @@ func TestInitOperatorsThreshold(t *testing.T) {
 	env.servers[0].HttpSrv.Close()
 	t.Run("test 4 operators init unhappy flow, 1 not reachable", func(t *testing.T) {
 		id := spec.NewID()
-		_, _, _, err := clnt.StartDKG(id, eth1Creds(withdraw), []uint64{11, 22, 33, 44}, "hoodi", owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
+		_, _, _, err := clnt.StartDKG(id, eth1Creds(withdraw), []uint64{11, 22, 33, 44}, testNetwork, owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
 		require.ErrorContains(t, err, "some new operators returned errors, cant continue")
 	})
 }
@@ -70,7 +70,7 @@ func TestThreshold(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			id := spec.NewID()
-			_, ks, _, err := clnt.StartDKG(id, eth1Creds(withdraw), tc.ids, "mainnet", owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
+			_, ks, _, err := clnt.StartDKG(id, eth1Creds(withdraw), tc.ids, testNetwork, owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
 			require.NoError(t, err)
 			sharesDataSigned, err := hex.DecodeString(ks.Shares[0].Payload.SharesData[2:])
 			require.NoError(t, err)
@@ -110,7 +110,7 @@ func TestUnhappyFlows(t *testing.T) {
 	withdraw := newEthAddress(t)
 	owner := newEthAddress(t)
 	id := spec.NewID()
-	depositData, ks, _, err := clnt.StartDKG(id, eth1Creds(withdraw), []uint64{11, 22, 33, 44}, "mainnet", owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
+	depositData, ks, _, err := clnt.StartDKG(id, eth1Creds(withdraw), []uint64{11, 22, 33, 44}, testNetwork, owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
 	require.NoError(t, err)
 	sharesDataSigned, err := hex.DecodeString(ks.Shares[0].Payload.SharesData[2:])
 	require.NoError(t, err)
@@ -127,7 +127,7 @@ func TestUnhappyFlows(t *testing.T) {
 		withdraw := newEthAddress(t)
 		owner := newEthAddress(t)
 		id := spec.NewID()
-		_, ks, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{11, 22, 33, 44, 55, 66, 77, 88, 99, 100, 111, 122, 133}, "mainnet", owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
+		_, ks, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{11, 22, 33, 44, 55, 66, 77, 88, 99, 100, 111, 122, 133}, testNetwork, owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
 		require.NoError(t, err)
 		sharesDataSigned, err := hex.DecodeString(ks.Shares[0].Payload.SharesData[2:])
 		require.NoError(t, err)
@@ -146,14 +146,14 @@ func TestUnhappyFlows(t *testing.T) {
 		require.ErrorContains(t, err, "shares order is incorrect")
 	})
 	t.Run("test same ID", func(t *testing.T) {
-		_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{11, 22, 33, 44}, "mainnet", owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
+		_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{11, 22, 33, 44}, testNetwork, owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
 		require.ErrorContains(t, err, "got init msg for existing instance")
 	})
 	t.Run("test wrong operator IDs", func(t *testing.T) {
 		withdraw := newEthAddress(t)
 		owner := newEthAddress(t)
 		id := spec.NewID()
-		_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{101, 66, 77, 88}, "mainnet", owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
+		_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{101, 66, 77, 88}, testNetwork, owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
 		require.ErrorContains(t, err, "operator is not in given operator data list")
 	})
 	t.Run("test non 3f+1 operator set", func(t *testing.T) {
@@ -161,62 +161,62 @@ func TestUnhappyFlows(t *testing.T) {
 		owner := newEthAddress(t)
 		id := spec.NewID()
 		// 0 ops
-		_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{}, "mainnet", owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
+		_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{}, testNetwork, owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
 		require.ErrorContains(t, err, "amount of operators should be 4,7,10,13: got 0")
 		// 1 op
-		_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{11}, "mainnet", owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
+		_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{11}, testNetwork, owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
 		require.ErrorContains(t, err, "amount of operators should be 4,7,10,13: got 1")
 		// 2 ops
-		_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{11, 22}, "mainnet", owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
+		_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{11, 22}, testNetwork, owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
 		require.ErrorContains(t, err, "amount of operators should be 4,7,10,13: got 2")
 		// 3 ops
-		_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{11, 22, 33}, "mainnet", owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
+		_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{11, 22, 33}, testNetwork, owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
 		require.ErrorContains(t, err, "amount of operators should be 4,7,10,13: got 3")
 		// op with zero ID
-		_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{0, 11, 22, 33}, "mainnet", owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
+		_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{0, 11, 22, 33}, testNetwork, owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
 		require.ErrorContains(t, err, "operator ID cannot be 0")
 		// 14 ops
-		_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{11, 22, 33, 44, 55, 66, 77, 88, 99, 100, 111, 122, 133, 144}, "mainnet", owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
+		_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{11, 22, 33, 44, 55, 66, 77, 88, 99, 100, 111, 122, 133, 144}, testNetwork, owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
 		require.ErrorContains(t, err, "amount of operators should be 4,7,10,13: got 14")
 		// 15 ops
-		_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{11, 22, 33, 44, 55, 66, 77, 88, 99, 100, 111, 122, 133, 144, 155}, "mainnet", owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
+		_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{11, 22, 33, 44, 55, 66, 77, 88, 99, 100, 111, 122, 133, 144, 155}, testNetwork, owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
 		require.ErrorContains(t, err, "amount of operators should be 4,7,10,13: got 15")
 		// 5 ops
-		_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{11, 22, 33, 44, 55}, "mainnet", owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
+		_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{11, 22, 33, 44, 55}, testNetwork, owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
 		require.ErrorContains(t, err, "amount of operators should be 4,7,10,13")
 		// 6 ops
-		_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{11, 22, 33, 44, 55, 66}, "mainnet", owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
+		_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{11, 22, 33, 44, 55, 66}, testNetwork, owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
 		require.ErrorContains(t, err, "amount of operators should be 4,7,10,13")
 		// 8 ops
-		_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{11, 22, 33, 44, 55, 66, 77, 88}, "mainnet", owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
+		_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{11, 22, 33, 44, 55, 66, 77, 88}, testNetwork, owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
 		require.ErrorContains(t, err, "amount of operators should be 4,7,10,13")
 		// 9 ops
-		_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{1, 2, 3, 4, 5, 6, 7, 8, 9}, "mainnet", owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
+		_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{1, 2, 3, 4, 5, 6, 7, 8, 9}, testNetwork, owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
 		require.ErrorContains(t, err, "amount of operators should be 4,7,10,13")
 		// 11 ops
-		_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}, "mainnet", owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
+		_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}, testNetwork, owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
 		require.ErrorContains(t, err, "amount of operators should be 4,7,10,13")
 		// 12 ops
-		_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, "mainnet", owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
+		_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, testNetwork, owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
 		require.ErrorContains(t, err, "amount of operators should be 4,7,10,13")
 	})
 	t.Run("test out of order operators (i.e 3,2,4,1) ", func(t *testing.T) {
 		withdraw := newEthAddress(t)
 		owner := newEthAddress(t)
 		id := spec.NewID()
-		_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{33, 22, 44, 11}, "mainnet", owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
+		_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{33, 22, 44, 11}, testNetwork, owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
 		require.ErrorContains(t, err, "operators not unique or not ordered")
-		_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{33, 22, 44, 11, 100, 111, 122}, "mainnet", owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
+		_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{33, 22, 44, 11, 100, 111, 122}, testNetwork, owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
 		require.ErrorContains(t, err, "operators not unique or not ordered")
-		_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{33, 22, 44, 11, 100, 111, 122, 99, 88, 77}, "mainnet", owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
+		_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{33, 22, 44, 11, 100, 111, 122, 99, 88, 77}, testNetwork, owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
 		require.ErrorContains(t, err, "operators not unique or not ordered")
-		_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{33, 22, 44, 11, 100, 111, 122, 99, 88, 77, 66, 55, 133}, "mainnet", owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
+		_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{33, 22, 44, 11, 100, 111, 122, 99, 88, 77, 66, 55, 133}, testNetwork, owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
 		require.ErrorContains(t, err, "operators not unique or not ordered")
-		_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{33, 33, 44, 11}, "mainnet", owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
+		_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{33, 33, 44, 11}, testNetwork, owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
 		require.ErrorContains(t, err, "operators ids should be unique in the list")
-		_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{33, 22, 44, 22, 100, 111, 122, 99, 88, 77}, "mainnet", owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
+		_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{33, 22, 44, 22, 100, 111, 122, 99, 88, 77}, testNetwork, owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
 		require.ErrorContains(t, err, "operators ids should be unique in the list")
-		_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{33, 22, 44, 11, 100, 111, 122, 99, 88, 77, 66, 55, 111}, "mainnet", owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
+		_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{33, 22, 44, 11, 100, 111, 122, 99, 88, 77, 66, 55, 111}, testNetwork, owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
 		require.ErrorContains(t, err, "operators ids should be unique in the list")
 	})
 }
@@ -225,6 +225,7 @@ func TestLargeOperatorIDs(t *testing.T) {
 	t.Parallel()
 	ids := []uint64{1100, 2222, 3300, 4444, 5555, 6666, 7777, 8888, 9999, 10000, 11111, 12222, 13333}
 	stubClient := &stubs.Client{
+		ChainIDValue: testChainID,
 		CallContractF: func(call ethereum.CallMsg) ([]byte, error) {
 			return nil, nil
 		},
@@ -240,7 +241,7 @@ func TestLargeOperatorIDs(t *testing.T) {
 	withdraw := newEthAddress(t)
 	owner := newEthAddress(t)
 	id := spec.NewID()
-	depositData, ks, proofs, err := clnt.StartDKG(id, eth1Creds(withdraw), ids, "mainnet", owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
+	depositData, ks, proofs, err := clnt.StartDKG(id, eth1Creds(withdraw), ids, testNetwork, owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
 	require.NoError(t, err)
 	err = validator.ValidateResults([]*wire.DepositDataCLI{depositData}, ks, [][]*wire.SignedProof{proofs}, 1, owner, 0, withdraw)
 	require.NoError(t, err)
@@ -249,6 +250,7 @@ func TestLargeOperatorIDs(t *testing.T) {
 func TestWrongInitiatorVersion(t *testing.T) {
 	t.Parallel()
 	stubClient := &stubs.Client{
+		ChainIDValue: testChainID,
 		CallContractF: func(call ethereum.CallMsg) ([]byte, error) {
 			return nil, nil
 		},
@@ -264,13 +266,14 @@ func TestWrongInitiatorVersion(t *testing.T) {
 	withdraw := newEthAddress(t)
 	owner := newEthAddress(t)
 	id := spec.NewID()
-	_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{1, 2, 3, 4}, "mainnet", owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
+	_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{1, 2, 3, 4}, testNetwork, owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
 	require.ErrorContains(t, err, "wrong version")
 }
 
 func TestWrongOperatorVersion(t *testing.T) {
 	t.Parallel()
 	stubClient := &stubs.Client{
+		ChainIDValue: testChainID,
 		CallContractF: func(call ethereum.CallMsg) ([]byte, error) {
 			return nil, nil
 		},
@@ -294,7 +297,7 @@ func TestWrongOperatorVersion(t *testing.T) {
 	withdraw := newEthAddress(t)
 	owner := newEthAddress(t)
 	id := spec.NewID()
-	_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{1, 2, 3, 4}, "mainnet", owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
+	_, _, _, err = clnt.StartDKG(id, eth1Creds(withdraw), []uint64{1, 2, 3, 4}, testNetwork, owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
 	require.ErrorContains(t, err, "wrong version")
 }
 
@@ -468,7 +471,7 @@ func TestCompoundingWithdrawalCredentials(t *testing.T) {
 			id := spec.NewID()
 			// Pass 32-byte 0x02 compounding credentials
 			compoundingCreds := spec_crypto.WithdrawalCredentials(spec_crypto.CompoundingWithdrawalPrefix, withdraw)
-			depositData, ks, proofs, err := clnt.StartDKG(id, compoundingCreds, tc.ids, "mainnet", owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
+			depositData, ks, proofs, err := clnt.StartDKG(id, compoundingCreds, tc.ids, testNetwork, owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
 			require.NoError(t, err)
 			// Verify deposit data has 0x02 prefix in withdrawal credentials
 			withdrawCreds, err := hex.DecodeString(depositData.WithdrawalCredentials)
@@ -493,12 +496,12 @@ func TestCompoundingVsETH1DifferentCredentials(t *testing.T) {
 	ids := []uint64{11, 22, 33, 44}
 	// Run DKG with 0x01 credentials
 	id1 := spec.NewID()
-	dd01, _, _, err := clnt.StartDKG(id1, eth1Creds(withdraw), ids, "mainnet", owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
+	dd01, _, _, err := clnt.StartDKG(id1, eth1Creds(withdraw), ids, testNetwork, owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
 	require.NoError(t, err)
 	// Run DKG with 0x02 credentials (32-byte compounding)
 	id2 := spec.NewID()
 	compoundingCreds := spec_crypto.WithdrawalCredentials(spec_crypto.CompoundingWithdrawalPrefix, withdraw)
-	dd02, _, _, err := clnt.StartDKG(id2, compoundingCreds, ids, "mainnet", owner, 1, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
+	dd02, _, _, err := clnt.StartDKG(id2, compoundingCreds, ids, testNetwork, owner, 1, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
 	require.NoError(t, err)
 	// Verify they produce different withdrawal credentials
 	require.NotEqual(t, dd01.WithdrawalCredentials, dd02.WithdrawalCredentials, "0x01 and 0x02 credentials should differ")

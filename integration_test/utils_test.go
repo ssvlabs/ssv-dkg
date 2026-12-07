@@ -36,6 +36,7 @@ func setupDynamicTest(t *testing.T) *dynamicTestEnv {
 	t.Helper()
 	logger := zap.L().Named("integration-tests")
 	stubClient := &stubs.Client{
+		ChainIDValue: testChainID,
 		CallContractF: func(call ethereum.CallMsg) ([]byte, error) {
 			return nil, nil
 		},
@@ -76,6 +77,7 @@ func setupFixtureTest(t *testing.T) *fixtureTestEnv {
 	require.NoError(t, err)
 	owner := eth_crypto.PubkeyToAddress(sk.PrivateKey.PublicKey)
 	stubClient := &stubs.Client{
+		ChainIDValue: testChainID,
 		CallContractF: func(call ethereum.CallMsg) ([]byte, error) {
 			return nil, nil
 		},

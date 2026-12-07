@@ -39,6 +39,7 @@ func TestReshareValidatesProofBeforeDecryptingShare(t *testing.T) {
 	require.NoError(t, err)
 
 	eth := &stubs.Client{
+		ChainIDValue:  testChainID,
 		CallContractF: func(call ethereum.CallMsg) ([]byte, error) { return nil, nil },
 	}
 	// No private key: any decryption on this switch is a hard, visible failure.
@@ -68,6 +69,9 @@ func TestReshareValidatesProofBeforeDecryptingShare(t *testing.T) {
 			WithdrawalCredentials: eth1Creds(),
 			Owner:                 contractOwner,
 			Amount:                uint64(spec_crypto.MIN_ACTIVATION_BALANCE),
+			Fork:                  testFork,
+			ChainID:               testChainID,
+			ContractAddress:       testContract,
 		},
 		Proofs: proofs,
 	}

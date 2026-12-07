@@ -81,11 +81,13 @@ func TestStartDKG(t *testing.T) {
 	withdraw := common.HexToAddress("0x0000000000000000000000000000000000000009")
 	owner := common.HexToAddress("0x0000000000000000000000000000000000000007")
 	withdrawCreds := spec_crypto.WithdrawalCredentials(spec_crypto.ETH1WithdrawalPrefix, withdraw)
+	hoodi, err := crypto.ResolveNetwork("hoodi")
+	require.NoError(t, err)
 	t.Run("happy flow", func(t *testing.T) {
 		intr, err := initiator.New(ops, logger, "test.version", rootCert, false)
 		require.NoError(t, err)
 		id := spec.NewID()
-		depositData, keyshares, proofs, err := intr.StartDKG(id, withdrawCreds, []uint64{1, 2, 3, 4}, "mainnet", owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
+		depositData, keyshares, proofs, err := intr.StartDKG(id, withdrawCreds, []uint64{1, 2, 3, 4}, hoodi, owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
 		require.NoError(t, err)
 		err = validator.ValidateResults([]*wire.DepositDataCLI{depositData}, keyshares, [][]*wire.SignedProof{proofs}, 1, owner, 0, withdraw)
 		require.NoError(t, err)
@@ -94,21 +96,21 @@ func TestStartDKG(t *testing.T) {
 		intr, err := initiator.New(ops, logger, "test.version", rootCert, false)
 		require.NoError(t, err)
 		id := spec.NewID()
-		_, _, _, err = intr.StartDKG(id, withdrawCreds, []uint64{1, 2, 3}, "mainnet", owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
+		_, _, _, err = intr.StartDKG(id, withdrawCreds, []uint64{1, 2, 3}, hoodi, owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
 		require.ErrorContains(t, err, "amount of operators should be 4,7,10,13: got 3")
 	})
 	t.Run("test wrong amount of opeators > 13", func(t *testing.T) {
 		intr, err := initiator.New(ops, logger, "test.version", rootCert, false)
 		require.NoError(t, err)
 		id := spec.NewID()
-		_, _, _, err = intr.StartDKG(id, withdrawCreds, []uint64{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14}, "prater", owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
+		_, _, _, err = intr.StartDKG(id, withdrawCreds, []uint64{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14}, hoodi, owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
 		require.ErrorContains(t, err, "amount of operators should be 4,7,10,13: got 14")
 	})
 	t.Run("test opeators not unique", func(t *testing.T) {
 		intr, err := initiator.New(ops, logger, "test.version", rootCert, false)
 		require.NoError(t, err)
 		id := spec.NewID()
-		_, _, _, err = intr.StartDKG(id, withdrawCreds, []uint64{1, 2, 3, 4, 5, 6, 7, 7, 9, 10, 11, 12, 12}, "holesky", owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
+		_, _, _, err = intr.StartDKG(id, withdrawCreds, []uint64{1, 2, 3, 4, 5, 6, 7, 7, 9, 10, 11, 12, 12}, hoodi, owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
 		require.ErrorContains(t, err, "operator is not in given operator data list")
 	})
 	t.Run("happy flow with 0x02 compounding credentials", func(t *testing.T) {
@@ -116,7 +118,7 @@ func TestStartDKG(t *testing.T) {
 		require.NoError(t, err)
 		id := spec.NewID()
 		compoundingCreds := spec_crypto.WithdrawalCredentials(spec_crypto.CompoundingWithdrawalPrefix, withdraw)
-		depositData, keyshares, proofs, err := intr.StartDKG(id, compoundingCreds, []uint64{1, 2, 3, 4}, "mainnet", owner, 1, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
+		depositData, keyshares, proofs, err := intr.StartDKG(id, compoundingCreds, []uint64{1, 2, 3, 4}, hoodi, owner, 1, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
 		require.NoError(t, err)
 		err = validator.ValidateResults([]*wire.DepositDataCLI{depositData}, keyshares, [][]*wire.SignedProof{proofs}, 1, owner, 1, withdraw)
 		require.NoError(t, err)
@@ -129,7 +131,7 @@ func TestStartDKG(t *testing.T) {
 		intr, err := initiator.New(ops, logger, "test.version", rootCert, false)
 		require.NoError(t, err)
 		id := spec.NewID()
-		_, _, _, err = intr.StartDKG(id, []byte{0x01, 0x02, 0x03}, []uint64{1, 2, 3, 4}, "mainnet", owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
+		_, _, _, err = intr.StartDKG(id, []byte{0x01, 0x02, 0x03}, []uint64{1, 2, 3, 4}, hoodi, owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
 		require.ErrorContains(t, err, "withdrawal credentials must be 32 bytes")
 	})
 	t.Run("invalid 0x03 withdrawal credentials prefix", func(t *testing.T) {
@@ -139,7 +141,7 @@ func TestStartDKG(t *testing.T) {
 		badCreds := make([]byte, 32)
 		badCreds[0] = 0x03
 		copy(badCreds[12:], withdraw[:])
-		_, _, _, err = intr.StartDKG(id, badCreds, []uint64{1, 2, 3, 4}, "mainnet", owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
+		_, _, _, err = intr.StartDKG(id, badCreds, []uint64{1, 2, 3, 4}, hoodi, owner, 0, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
 		require.ErrorContains(t, err, "invalid withdrawal credential prefix")
 	})
 
@@ -487,10 +489,12 @@ func TestDKGFailWithOperatorsMisbehave(t *testing.T) {
 			Operators:             ops,
 			T:                     uint64(threshold), //nolint:gosec // threshold is always a small positive int
 			WithdrawalCredentials: spec_crypto.WithdrawalCredentials(spec_crypto.ETH1WithdrawalPrefix, withdraw),
-			Fork:                  e2m_core.MainNetwork.GenesisForkVersion(),
+			Fork:                  e2m_core.HoodiNetwork.GenesisForkVersion(),
 			Owner:                 owner,
 			Nonce:                 0,
 			Amount:                uint64(spec_crypto.MIN_ACTIVATION_BALANCE),
+			ChainID:               560048,
+			ContractAddress:       common.HexToAddress("0x58410Bef803ECd7E63B23664C586A6DB72DAf59c"),
 		}
 
 		exchangeMsgs, _, err := intr.SendInitMsg(id, init, ops)
@@ -573,7 +577,7 @@ func TestDKGFailWithOperatorsMisbehave(t *testing.T) {
 			finalResults = append(finalResults, res)
 		}
 
-		_, _, _, err = intr.CreateCeremonyResults(finalResults, instanceID, init.Operators, init.WithdrawalCredentials, nil, init.Fork, init.Owner, init.Nonce, phase0.Gwei(init.Amount))
+		_, _, _, err = intr.CreateCeremonyResults(finalResults, instanceID, init.Operators, init.WithdrawalCredentials, nil, init.Fork, init.Owner, init.Nonce, phase0.Gwei(init.Amount), init.ChainID, init.ContractAddress)
 		require.ErrorContains(t, err, "protocol failed with response complaints")
 	})
 

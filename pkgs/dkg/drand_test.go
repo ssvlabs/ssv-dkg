@@ -89,22 +89,24 @@ func NewTestOperator(ts *testState, id uint64) (*LocalOwner, *rsa.PrivateKey) {
 	}
 	logger, _ := zap.NewDevelopment()
 	logger = logger.With(zap.Uint64("id", id))
-	return &LocalOwner{
-		Logger:    logger,
-		ID:        id,
-		Suite:     kyber_bls.NewBLS12381Suite(),
-		exchanges: make(map[uint64]*wire2.Exchange),
-		broadcastF: func(bytes []byte) error {
+	network, err := crypto.ResolveNetwork("hoodi")
+	if err != nil {
+		ts.T.Error(err)
+	}
+	return New(&OwnerOpts{
+		Logger: logger,
+		ID:     id,
+		Suite:  kyber_bls.NewBLS12381Suite(),
+		BroadcastF: func(bytes []byte) error {
 			return ts.Broadcast(id, bytes)
 		},
-		signer:             crypto.RSASigner(pv),
-		encryptFunc:        encrypt,
-		decryptFunc:        decrypt,
+		Signer:             crypto.RSASigner(pv),
+		EncryptFunc:        encrypt,
+		DecryptFunc:        decrypt,
 		InitiatorPublicKey: ts.ipk,
 		OperatorSecretKey:  pv,
-		done:               make(chan struct{}, 1),
-		startedDKG:         make(chan struct{}, 1),
-	}, pv
+		Network:            network,
+	}), pv
 }
 
 func TestDKGInit(t *testing.T) {
@@ -140,10 +142,12 @@ func TestDKGInit(t *testing.T) {
 		Operators:             opsarr,
 		T:                     3,
 		WithdrawalCredentials: spec_crypto.WithdrawalCredentials(spec_crypto.ETH1WithdrawalPrefix, common.HexToAddress("0x1234")),
-		Fork:                  [4]byte{0, 0, 0, 0},
+		Fork:                  [4]byte{0x10, 0x00, 0x09, 0x10},
 		Nonce:                 0,
 		Owner:                 common.HexToAddress("0x1234"),
 		Amount:                uint64(spec_crypto.MIN_ACTIVATION_BALANCE),
+		ChainID:               560048,
+		ContractAddress:       common.HexToAddress("0x58410Bef803ECd7E63B23664C586A6DB72DAf59c"),
 	}
 	uid := spec.NewID()
 	exch := map[uint64]*wire2.Transport{}
@@ -179,7 +183,7 @@ func TestDKGInit(t *testing.T) {
 	for _, res := range ts.results {
 		validatorPK, err := spec.RecoverValidatorPKFromResults(res)
 		require.NoError(t, err)
-		_, _, _, err = spec.ValidateResults(opsarr, init.WithdrawalCredentials, validatorPK, init.Fork, init.Owner, init.Nonce, phase0.Gwei(init.Amount), uid, res)
+		_, _, _, _, err = spec.ValidateResults(opsarr, init.WithdrawalCredentials, validatorPK, init.Fork, init.Owner, init.Nonce, phase0.Gwei(init.Amount), uid, init.ChainID, init.ContractAddress, res)
 		require.NoError(t, err)
 	}
 	ts.mu.Unlock()

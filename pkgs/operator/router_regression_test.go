@@ -44,6 +44,7 @@ func newRouterTestEnv(t *testing.T) *routerTestEnv {
 	t.Helper()
 	// Default stub: any owner address is an EOA, so signature recovery is attempted.
 	return newRouterTestEnvWithETH(t, &stubs.Client{
+		ChainIDValue: testChainID,
 		CallContractF: func(call ethereum.CallMsg) ([]byte, error) {
 			return nil, nil
 		},
@@ -91,6 +92,7 @@ func (e *routerTestEnv) post(t *testing.T, route string, signed *wire.SignedTran
 func newCeremonyRouterEnv(t *testing.T) *routerTestEnv {
 	t.Helper()
 	return newRouterTestEnvWithETH(t, &stubs.Client{
+		ChainIDValue: testChainID,
 		CallContractF: func(call ethereum.CallMsg) ([]byte, error) {
 			ret := make([]byte, 32)
 			copy(ret[:4], eip1271.MAGIC_VALUE[:]) // valid EIP-1271 signature
@@ -151,6 +153,9 @@ func (e *routerTestEnv) resignBatchSignedByForeignKey(t *testing.T) *wire.Signed
 				WithdrawalCredentials: eth1Creds(),
 				Owner:                 contractOwner,
 				Amount:                uint64(spec_crypto.MIN_ACTIVATION_BALANCE),
+				Fork:                  testFork,
+				ChainID:               testChainID,
+				ContractAddress:       testContract,
 			},
 			Proofs: []*spec.SignedProof{{Proof: proof, Signature: signature}},
 		}},
@@ -174,6 +179,9 @@ func (e *routerTestEnv) reshareBatchStructurallyInvalid(t *testing.T) *wire.Sign
 				WithdrawalCredentials: eth1Creds(),
 				Owner:                 contractOwner,
 				Amount:                uint64(spec_crypto.MIN_ACTIVATION_BALANCE),
+				Fork:                  testFork,
+				ChainID:               testChainID,
+				ContractAddress:       testContract,
 			},
 			Proofs: []*spec.SignedProof{{Proof: &spec.Proof{
 				ValidatorPubKey: validatorPK,
@@ -352,6 +360,9 @@ func TestRouterContainsNonRSAInitiatorKey(t *testing.T) {
 					WithdrawalCredentials: eth1Creds(),
 					Owner:                 contractOwner,
 					Amount:                uint64(spec_crypto.MIN_ACTIVATION_BALANCE),
+					Fork:                  testFork,
+					ChainID:               testChainID,
+					ContractAddress:       testContract,
 				}
 			},
 		},
@@ -368,6 +379,9 @@ func TestRouterContainsNonRSAInitiatorKey(t *testing.T) {
 							WithdrawalCredentials: eth1Creds(),
 							Owner:                 contractOwner,
 							Amount:                uint64(spec_crypto.MIN_ACTIVATION_BALANCE),
+							Fork:                  testFork,
+							ChainID:               testChainID,
+							ContractAddress:       testContract,
 						},
 						Proofs: []*spec.SignedProof{{Proof: &spec.Proof{
 							ValidatorPubKey: validatorPK,
@@ -396,6 +410,9 @@ func TestRouterContainsNonRSAInitiatorKey(t *testing.T) {
 							WithdrawalCredentials: eth1Creds(),
 							Owner:                 contractOwner,
 							Amount:                uint64(spec_crypto.MIN_ACTIVATION_BALANCE),
+							Fork:                  testFork,
+							ChainID:               testChainID,
+							ContractAddress:       testContract,
 						},
 						Proofs: []*spec.SignedProof{{Proof: &spec.Proof{
 							ValidatorPubKey: validatorPK,
@@ -457,6 +474,9 @@ func TestRouterContainsShortOwnerSignature(t *testing.T) {
 							WithdrawalCredentials: eth1Creds(),
 							Owner:                 eoaOwner,
 							Amount:                uint64(spec_crypto.MIN_ACTIVATION_BALANCE),
+							Fork:                  testFork,
+							ChainID:               testChainID,
+							ContractAddress:       testContract,
 						},
 						Proofs: []*spec.SignedProof{{Proof: &spec.Proof{
 							ValidatorPubKey: validatorPK,
@@ -485,6 +505,9 @@ func TestRouterContainsShortOwnerSignature(t *testing.T) {
 							WithdrawalCredentials: eth1Creds(),
 							Owner:                 eoaOwner,
 							Amount:                uint64(spec_crypto.MIN_ACTIVATION_BALANCE),
+							Fork:                  testFork,
+							ChainID:               testChainID,
+							ContractAddress:       testContract,
 						},
 						Proofs: []*spec.SignedProof{{Proof: &spec.Proof{
 							ValidatorPubKey: validatorPK,
