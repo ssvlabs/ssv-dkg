@@ -175,7 +175,7 @@ func (c *Initiator) initMessageFlowHandling(init *spec.Init, id, instanceID [24]
 	if err := checkThreshold(exchangeMsgs, errs, operators, operators, len(operators)); err != nil {
 		return nil, err
 	}
-	err = verifyMessageSignatures(instanceID, exchangeMsgs, c.VerifyMessageSignature)
+	err = verifyMessageSignatures(instanceID, exchangeMsgs, operators, c.VerifyMessageSignature)
 	if err != nil {
 		return nil, err
 	}
@@ -188,7 +188,7 @@ func (c *Initiator) initMessageFlowHandling(init *spec.Init, id, instanceID [24]
 	if err := checkThreshold(kyberMsgs, errs, operators, operators, len(operators)); err != nil {
 		return nil, err
 	}
-	err = verifyMessageSignatures(instanceID, kyberMsgs, c.VerifyMessageSignature)
+	err = verifyMessageSignatures(instanceID, kyberMsgs, operators, c.VerifyMessageSignature)
 	if err != nil {
 		return nil, err
 	}
@@ -201,7 +201,7 @@ func (c *Initiator) initMessageFlowHandling(init *spec.Init, id, instanceID [24]
 	if err := checkThreshold(dkgResult, errs, operators, operators, len(operators)); err != nil {
 		return nil, err
 	}
-	err = verifyMessageSignatures(instanceID, dkgResult, c.VerifyMessageSignature)
+	err = verifyMessageSignatures(instanceID, dkgResult, operators, c.VerifyMessageSignature)
 	if err != nil {
 		return nil, err
 	}
@@ -257,7 +257,7 @@ func (c *Initiator) ResignMessageFlowHandling(signedResign *wire.SignedResign, i
 			instanceResignResultMap[operatorID] = res[i]
 			instanceResignResultArr = append(instanceResignResultArr, res[i])
 		}
-		err = verifyMessageSignatures(reqIDs[i], instanceResignResultMap, c.VerifyMessageSignature)
+		err = verifyMessageSignatures(reqIDs[i], instanceResignResultMap, operators, c.VerifyMessageSignature)
 		if err != nil {
 			return nil, fmt.Errorf("failed to verify message signatures for ceremony %d: %w", i, err)
 		}
@@ -273,6 +273,9 @@ func (c *Initiator) ReshareMessageFlowHandling(id [24]byte, signedReshare *wire.
 	if err != nil {
 		return nil, err
 	}
+	// participants is the ceremony's operator list that responses are bound against; allOps
+	// later drops the operators that failed
+	participants := allOps
 	pub, err := spec_crypto.EncodeRSAPublicKey(&c.PrivateKey.PublicKey)
 	if err != nil {
 		return nil, err
@@ -323,7 +326,7 @@ func (c *Initiator) ReshareMessageFlowHandling(id [24]byte, signedReshare *wire.
 		for operatorID, res := range allResults {
 			instanceExchangeMsgs[operatorID] = res[i]
 		}
-		err = verifyMessageSignatures(reqID, instanceExchangeMsgs, c.VerifyMessageSignature)
+		err = verifyMessageSignatures(reqID, instanceExchangeMsgs, participants, c.VerifyMessageSignature)
 		if err != nil {
 			return nil, err
 		}
@@ -339,7 +342,7 @@ func (c *Initiator) ReshareMessageFlowHandling(id [24]byte, signedReshare *wire.
 		if err := checkThreshold(kyberMsgs, errs, signedReshare.Messages[0].Reshare.OldOperators, signedReshare.Messages[0].Reshare.NewOperators, int(signedReshare.Messages[0].Reshare.OldT)); err != nil { //nolint:gosec // threshold is always small
 			return nil, err
 		}
-		err = verifyMessageSignatures(reqID, kyberMsgs, c.VerifyMessageSignature)
+		err = verifyMessageSignatures(reqID, kyberMsgs, participants, c.VerifyMessageSignature)
 		if err != nil {
 			return nil, err
 		}
@@ -354,7 +357,7 @@ func (c *Initiator) ReshareMessageFlowHandling(id [24]byte, signedReshare *wire.
 		for id := range dkgResult {
 			c.Logger.Info("DKG Reshare results", zap.Any("id", id))
 		}
-		err = verifyMessageSignatures(reqID, dkgResult, c.VerifyMessageSignature)
+		err = verifyMessageSignatures(reqID, dkgResult, signedReshare.Messages[0].Reshare.NewOperators, c.VerifyMessageSignature)
 		if err != nil {
 			return nil, err
 		}
