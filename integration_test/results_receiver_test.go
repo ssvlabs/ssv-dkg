@@ -188,7 +188,7 @@ func TestResultsReceiverStoresOnlyItsInstanceOutput(t *testing.T) {
 				{name: "other_instance_deposit_data", message: edited(func(t *testing.T, rd *wire.ResultData) { rd.DepositData = sameOwnerNonce.data.DepositData })},
 				{name: "other_instance_proofs", message: edited(func(t *testing.T, rd *wire.ResultData) { rd.Proofs = sameOwnerNonce.data.Proofs })},
 				{name: "other_operators", message: edited(func(t *testing.T, rd *wire.ResultData) {
-					rd.Operators[j] = &spec.Operator{ID: rd.Operators[j].ID, PubKey: e.specOps(t, []uint64{x})[0].PubKey}
+					rd.Operators[j] = &spec.Operator{ID: rd.Operators[j].ID, PubKey: e.specOps(t, ids)[xi].PubKey}
 				})},
 				{name: "step_length", message: edited(func(t *testing.T, rd *wire.ResultData) {
 					editSharesData(t, rd, func(sd []byte) []byte { return sd[:len(sd)-1] })

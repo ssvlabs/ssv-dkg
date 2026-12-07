@@ -8,6 +8,7 @@ package integration_test
 import (
 	"fmt"
 	"math/rand"
+	"sync"
 	"testing"
 
 	"github.com/attestantio/go-eth2-client/spec/phase0"
@@ -179,7 +180,6 @@ func TestFailedBatchValidatorWritesAndSendsNothing(t *testing.T) {
 	e := newOutputEnv(t, []uint64{11, 22, 33, 44, 55}, hoodiNode(), eth_crypto.PubkeyToAddress(sk.PublicKey))
 	x := ids[1+rng.Intn(3)]
 	const count = 3
-	bad := rng.Intn(count) // the validator whose result is altered
 	var inits []*validatorOutput
 	for i := 0; i < count; i++ {
 		v, err := e.runInit(t, ids, testNetwork, uint64(i)) //nolint:gosec // small count
@@ -201,12 +201,29 @@ func TestFailedBatchValidatorWritesAndSendsNothing(t *testing.T) {
 			return err
 		}
 	}
+	// The altered validator takes every position of the batch, the last one included: a result that
+	// fails after valid ones still stops the batch before any of them is sent. Operator x's results
+	// are counted in the order they pass the spy (one response for a resign batch, one response per
+	// validator for a reshare batch), which is the order of the batch.
+	var cases []failureCase
+	for bad := 0; bad < count; bad++ {
+		bad := bad
+		cases = append(cases, failureCase{name: fmt.Sprintf("validator_%d_wrong_share_proof", bad),
+			arm: func(t *testing.T, e *outputEnv, x uint64) func() {
+				var mu sync.Mutex
+				seen := 0
+				nth := func(int) bool {
+					mu.Lock()
+					defer mu.Unlock()
+					seen++
+					return seen-1 == bad
+				}
+				return alterResults(e, x, nth, wrongShareProof)(t, e, x)
+			}, wantErr: []string{"share proof"}, refusedOperator: true})
+	}
 	for _, op := range []string{"resign", "reshare"} {
 		t.Run(op, func(t *testing.T) {
-			runFailureCases(t, e, x, batch(op), []failureCase{
-				{name: fmt.Sprintf("validator_%d_wrong_share_proof", bad), arm: alterResults(e, x, func(p int) bool { return p == bad }, wrongShareProof),
-					wantErr: []string{"share proof"}, refusedOperator: true},
-			})
+			runFailureCases(t, e, x, batch(op), cases)
 		})
 	}
 }
