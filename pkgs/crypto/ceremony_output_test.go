@@ -277,8 +277,10 @@ func runCeremony(c *committee, network crypto.Network, owner, withdraw common.Ad
 	}, nil
 }
 
-// legacyCeremony runs a real init ceremony through the initiator, which writes the legacy layout,
-// and returns its output.
+// legacyCeremony runs a real init ceremony through the initiator and returns its output as the
+// legacy (v1.2.0) file of that ceremony: legacy shares data are the first 96+304n bytes of the
+// shares data with share proofs (σ, the share keys and the encrypted shares, without the proofs),
+// and a legacy item names no deployment.
 func legacyCeremony(t *testing.T, n int, networkName string, owner common.Address, nonce uint64) (*wire.DepositDataCLI, *wire.KeySharesCLI, []*wire.SignedProof, error) {
 	t.Helper()
 	c := testCommittee(t, n)
@@ -286,8 +288,19 @@ func legacyCeremony(t *testing.T, n int, networkName string, owner common.Addres
 	require.NoError(t, err)
 	network := mustResolve(t, networkName)
 	withdraw := testAddress(0x51)
-	return clnt.StartDKG(spec.NewID(), spec_crypto.WithdrawalCredentials(spec_crypto.ETH1WithdrawalPrefix, withdraw), c.ids, network, owner,
+	dd, ks, proofs, err := clnt.StartDKG(spec.NewID(), spec_crypto.WithdrawalCredentials(spec_crypto.ETH1WithdrawalPrefix, withdraw), c.ids, network, owner,
 		nonce, uint64(spec_crypto.MIN_ACTIVATION_BALANCE))
+	if err != nil {
+		return dd, ks, proofs, err
+	}
+	ks.Version = "v1.2.0"
+	for _, item := range ks.Shares {
+		item.ShareData.ChainID, item.ShareData.ContractAddress = nil, nil
+		if legacy := 2 + 2*(96+304*n); len(item.Payload.SharesData) > legacy {
+			item.Payload.SharesData = item.Payload.SharesData[:legacy]
+		}
+	}
+	return dd, ks, proofs, nil
 }
 
 // cloneJSON returns a deep copy of v made through its JSON form.

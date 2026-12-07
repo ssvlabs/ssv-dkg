@@ -136,12 +136,14 @@ func TestUnhappyFlows(t *testing.T) {
 		signatureOffset := phase0.SignatureLength
 		pubKeysOffset := phase0.PublicKeyLength*13 + signatureOffset
 		_ = utils.SplitBytes(sharesDataSigned[signatureOffset:pubKeysOffset], phase0.PublicKeyLength)
-		encryptedKeys := utils.SplitBytes(sharesDataSigned[pubKeysOffset:], len(sharesDataSigned[pubKeysOffset:])/13)
+		encryptedKeysEnd := pubKeysOffset + crypto.EncryptedKeyLength*13
+		encryptedKeys := utils.SplitBytes(sharesDataSigned[pubKeysOffset:encryptedKeysEnd], crypto.EncryptedKeyLength)
 		wrongOrderSharesData := make([]byte, 0)
 		wrongOrderSharesData = append(wrongOrderSharesData, sharesDataSigned[:pubKeysOffset]...)
 		for i := len(encryptedKeys) - 1; i >= 0; i-- {
 			wrongOrderSharesData = append(wrongOrderSharesData, encryptedKeys[i]...)
 		}
+		wrongOrderSharesData = append(wrongOrderSharesData, sharesDataSigned[encryptedKeysEnd:]...)
 		err = testSharesData(ops, 13, []*rsa.PrivateKey{env.servers[12].PrivKey, env.servers[11].PrivKey, env.servers[10].PrivKey, env.servers[9].PrivKey, env.servers[8].PrivKey, env.servers[7].PrivKey, env.servers[6].PrivKey, env.servers[5].PrivKey, env.servers[4].PrivKey, env.servers[3].PrivKey, env.servers[2].PrivKey, env.servers[1].PrivKey, env.servers[0].PrivKey}, wrongOrderSharesData, pubkeyraw, owner, 0)
 		require.ErrorContains(t, err, "shares order is incorrect")
 	})
@@ -302,9 +304,11 @@ func TestWrongOperatorVersion(t *testing.T) {
 }
 
 func testSharesData(ops wire.OperatorsCLI, operatorCount int, keys []*rsa.PrivateKey, sharesData, validatorPublicKey []byte, owner common.Address, nonce uint64) error {
+	// σ ‖ share keys ‖ encrypted shares ‖ share proofs
 	signatureOffset := phase0.SignatureLength
 	pubKeysOffset := phase0.PublicKeyLength*operatorCount + signatureOffset
-	sharesExpectedLength := crypto.EncryptedKeyLength*operatorCount + pubKeysOffset
+	encryptedKeysEnd := crypto.EncryptedKeyLength*operatorCount + pubKeysOffset
+	sharesExpectedLength := phase0.SignatureLength*operatorCount + encryptedKeysEnd
 	if len(sharesData) != sharesExpectedLength {
 		return fmt.Errorf("shares data len is not correct")
 	}
@@ -315,7 +319,7 @@ func testSharesData(ops wire.OperatorsCLI, operatorCount int, keys []*rsa.Privat
 		return err
 	}
 	_ = utils.SplitBytes(sharesData[signatureOffset:pubKeysOffset], phase0.PublicKeyLength)
-	encryptedKeys := utils.SplitBytes(sharesData[pubKeysOffset:], len(sharesData[pubKeysOffset:])/operatorCount)
+	encryptedKeys := utils.SplitBytes(sharesData[pubKeysOffset:encryptedKeysEnd], crypto.EncryptedKeyLength)
 	sigs2 := make(map[uint64][]byte)
 	opsIDs := make([]uint64, 0)
 	for i, enck := range encryptedKeys {

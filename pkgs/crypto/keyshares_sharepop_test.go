@@ -761,8 +761,7 @@ func TestValidateKeysharesCLIItemCount(t *testing.T) {
 
 func TestValidateKeysharesCLILegacy(t *testing.T) {
 	owner := testAddress(0x33)
-	// Real legacy output: the initiator writes the legacy layout and checks its own file before it
-	// returns, so each ceremony also exercises that check. Across 2^16 the signed nonce wraps.
+	// Real legacy output: the legacy file of a real ceremony. Across 2^16 the signed nonce wraps.
 	for _, nonce := range []uint64{0, 65535, 65536, 65537} {
 		t.Run(fmt.Sprintf("nonce_%d", nonce), func(t *testing.T) {
 			c := testCommittee(t, 4)
