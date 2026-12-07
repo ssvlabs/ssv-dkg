@@ -243,7 +243,7 @@ type resultsInput struct {
 
 func inputOf(t *testing.T, out *ceremonyOutput) *resultsInput {
 	in := &resultsInput{
-		ks:       &wire.KeySharesCLI{Version: "v2.0.0", CreatedAt: out.Validators[0].Keyshares.CreatedAt},
+		ks:       &wire.KeySharesCLI{Version: sharePoPVersion, CreatedAt: out.Validators[0].Keyshares.CreatedAt},
 		count:    len(out.Validators),
 		owner:    out.Owner,
 		nonce:    out.Nonce,
@@ -297,7 +297,7 @@ func TestValidateResultsSharePoP(t *testing.T) {
 			mutate func(t *testing.T, in *resultsInput)
 			check  func(*testing.T, error)
 		}{
-			{"version_v1.2.0", func(_ *testing.T, in *resultsInput) { in.ks.Version = "v1.2.0" }, isErr(crypto.ErrKeysharesDomainInLegacyItem)},
+			{"version_v1.2.0", func(_ *testing.T, in *resultsInput) { in.ks.Version = wire.KeysharesVersionV120 }, isErr(crypto.ErrKeysharesDomainInLegacyItem)},
 			{"version_unknown", func(_ *testing.T, in *resultsInput) { in.ks.Version = "v2.1.0" }, isErr(wire.ErrUnknownKeysharesVersion)},
 			{"chainId_absent", func(_ *testing.T, in *resultsInput) { item(in).ShareData.ChainID = nil }, isErr(crypto.ErrKeysharesDomainMissing)},
 			{"contractAddress_absent", func(_ *testing.T, in *resultsInput) { item(in).ShareData.ContractAddress = nil }, isErr(crypto.ErrKeysharesDomainMissing)},
@@ -427,7 +427,7 @@ func writeJSON(t *testing.T, path string, v any) {
 func writeCeremonyDir(t *testing.T, dir string, out *ceremonyOutput) {
 	t.Helper()
 	require.NoError(t, os.MkdirAll(dir, 0o750))
-	agg := &wire.KeySharesCLI{Version: "v2.0.0", CreatedAt: out.Validators[0].Keyshares.CreatedAt}
+	agg := &wire.KeySharesCLI{Version: sharePoPVersion, CreatedAt: out.Validators[0].Keyshares.CreatedAt}
 	var deposits []*wire.DepositDataCLI
 	var proofs [][]*wire.SignedProof
 	for _, v := range out.Validators {
@@ -451,7 +451,7 @@ func writeCeremonyDir(t *testing.T, dir string, out *ceremonyOutput) {
 // given values the Go types cannot hold.
 func editJSON(t *testing.T, path string, f func(v any) any) {
 	t.Helper()
-	b, err := os.ReadFile(path)
+	b, err := os.ReadFile(path) //nolint:gosec // test-only path from trusted caller
 	require.NoError(t, err)
 	var v any
 	require.NoError(t, json.Unmarshal(b, &v))
@@ -491,12 +491,12 @@ func dirHash(t *testing.T, dir string) string {
 		if err != nil || d.IsDir() {
 			return err
 		}
-		b, err := os.ReadFile(p)
+		b, err := os.ReadFile(p) //nolint:gosec // path walked inside the test's own directory
 		if err != nil {
 			return err
 		}
 		rel, _ := filepath.Rel(dir, p)
-		fmt.Fprintf(h, "%s\x00%x\x00", rel, sha256.Sum256(b))
+		_, _ = fmt.Fprintf(h, "%s\x00%x\x00", rel, sha256.Sum256(b))
 		return nil
 	}))
 	return hex.EncodeToString(h.Sum(nil))
@@ -523,16 +523,16 @@ func TestValidateResultsDirSharePoP(t *testing.T) {
 		{"single/valid", single, nil, nil},
 		{"bulk/valid", bulk, nil, nil},
 		{"single/version_v1.2.0", single, func(t *testing.T, dir string) {
-			editJSON(t, filepath.Join(validatorDirs(t, dir)[0], "keyshares.json"), func(v any) any { v.(map[string]any)["version"] = "v1.2.0"; return v })
+			editJSON(t, filepath.Join(validatorDirs(t, dir)[0], "keyshares.json"), func(v any) any { v.(map[string]any)["version"] = wire.KeysharesVersionV120; return v })
 		}, isErr(crypto.ErrKeysharesDomainInLegacyItem)},
 		{"single/version_unknown", single, func(t *testing.T, dir string) {
 			editJSON(t, filepath.Join(validatorDirs(t, dir)[0], "keyshares.json"), func(v any) any { v.(map[string]any)["version"] = "v2.0.1"; return v })
 		}, isErr(wire.ErrUnknownKeysharesVersion)},
 		{"bulk/aggregate_version_v1.2.0", bulk, func(t *testing.T, dir string) {
-			editJSON(t, filepath.Join(dir, "keyshares.json"), func(v any) any { v.(map[string]any)["version"] = "v1.2.0"; return v })
+			editJSON(t, filepath.Join(dir, "keyshares.json"), func(v any) any { v.(map[string]any)["version"] = wire.KeysharesVersionV120; return v })
 		}, hasText("version")},
 		{"bulk/validator_version_v1.2.0", bulk, func(t *testing.T, dir string) {
-			editJSON(t, filepath.Join(validatorDirs(t, dir)[k], "keyshares.json"), func(v any) any { v.(map[string]any)["version"] = "v1.2.0"; return v })
+			editJSON(t, filepath.Join(validatorDirs(t, dir)[k], "keyshares.json"), func(v any) any { v.(map[string]any)["version"] = wire.KeysharesVersionV120; return v })
 		}, hasText("version")},
 		{"bulk/validator_version_unknown", bulk, func(t *testing.T, dir string) {
 			editJSON(t, filepath.Join(validatorDirs(t, dir)[k], "keyshares.json"), func(v any) any { v.(map[string]any)["version"] = "v3.0.0"; return v })
@@ -694,7 +694,7 @@ func copyTree(t *testing.T, src, dst string) {
 		if d.IsDir() {
 			return os.MkdirAll(target, 0o750)
 		}
-		b, err := os.ReadFile(p)
+		b, err := os.ReadFile(p) //nolint:gosec // path walked inside the test's own copy source
 		if err != nil {
 			return err
 		}
@@ -727,11 +727,11 @@ func TestValidateResultsDirLegacy(t *testing.T) {
 			editJSON(t, filepath.Join(validatorDirs(t, dir)[0], "keyshares.json"), func(v any) any { itemData(v, 0)["chainId"] = hoodi.ChainID; return v })
 		}, isErr(crypto.ErrKeysharesDomainInLegacyItem)},
 		{"valid-1/version_v2.0.0", "testdata/results--valid-1", 1, func(t *testing.T, dir string) {
-			editJSON(t, filepath.Join(validatorDirs(t, dir)[0], "keyshares.json"), func(v any) any { v.(map[string]any)["version"] = "v2.0.0"; return v })
+			editJSON(t, filepath.Join(validatorDirs(t, dir)[0], "keyshares.json"), func(v any) any { v.(map[string]any)["version"] = sharePoPVersion; return v })
 		}, isErr(crypto.ErrKeysharesDomainMissing)},
 		{"valid-1/version_v2.0.0_with_domain", "testdata/results--valid-1", 1, func(t *testing.T, dir string) {
 			editJSON(t, filepath.Join(validatorDirs(t, dir)[0], "keyshares.json"), func(v any) any {
-				v.(map[string]any)["version"] = "v2.0.0"
+				v.(map[string]any)["version"] = sharePoPVersion
 				itemData(v, 0)["chainId"] = hoodi.ChainID
 				itemData(v, 0)["contractAddress"] = hoodi.ContractAddress.Hex()
 				return v
@@ -748,14 +748,14 @@ func TestValidateResultsDirLegacy(t *testing.T) {
 			})
 		}, isErr(crypto.ErrSharesDataLayout)},
 		{"valid-3/validator_version_v2.0.0", "testdata/results--valid-3", 3, func(t *testing.T, dir string) {
-			editJSON(t, filepath.Join(validatorDirs(t, dir)[1], "keyshares.json"), func(v any) any { v.(map[string]any)["version"] = "v2.0.0"; return v })
+			editJSON(t, filepath.Join(validatorDirs(t, dir)[1], "keyshares.json"), func(v any) any { v.(map[string]any)["version"] = sharePoPVersion; return v })
 		}, hasText("version")},
 		// Both legacy versions are one layout; a directory mixing them reads as it always has.
 		{"valid-3/validator_version_v1.2.0", "testdata/results--valid-3", 3, func(t *testing.T, dir string) {
-			editJSON(t, filepath.Join(validatorDirs(t, dir)[1], "keyshares.json"), func(v any) any { v.(map[string]any)["version"] = "v1.2.0"; return v })
+			editJSON(t, filepath.Join(validatorDirs(t, dir)[1], "keyshares.json"), func(v any) any { v.(map[string]any)["version"] = wire.KeysharesVersionV120; return v })
 		}, nil},
 		{"valid-3/aggregate_version_v1.2.0", "testdata/results--valid-3", 3, func(t *testing.T, dir string) {
-			editJSON(t, filepath.Join(dir, "keyshares.json"), func(v any) any { v.(map[string]any)["version"] = "v1.2.0"; return v })
+			editJSON(t, filepath.Join(dir, "keyshares.json"), func(v any) any { v.(map[string]any)["version"] = wire.KeysharesVersionV120; return v })
 		}, nil},
 	}
 	for _, c := range cases {

@@ -170,11 +170,11 @@ func validateSharePoPKeyshares(ks *wire.KeySharesCLI, operators []*spec.Operator
 	// The bytes.
 	validatorPK, err := hex.DecodeString(valPub)
 	if err != nil {
-		return fmt.Errorf("%w: validator public key: %v", ErrKeysharesFormat, err)
+		return fmt.Errorf("%w: validator public key: %w", ErrKeysharesFormat, err)
 	}
 	sharesData, err := decodePrefixedHex(p.SharesData)
 	if err != nil {
-		return fmt.Errorf("%w: sharesData: %v", ErrKeysharesFormat, err)
+		return fmt.Errorf("%w: sharesData: %w", ErrKeysharesFormat, err)
 	}
 	err = spec_crypto.VerifySharePoPSharesData(sharesData, p.OperatorIDs, spec_crypto.SharePoPRegistration{
 		ChainID:         network.ChainID,

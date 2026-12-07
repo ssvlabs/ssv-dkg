@@ -192,7 +192,7 @@ func TestResolveNetworkPerturbedNames(t *testing.T) {
 			pos := rng.Intn(len(b))
 			switch rng.Intn(4) {
 			case 0:
-				b[pos] = byte(strings.ToUpper(string(b[pos]))[0])
+				b[pos] = strings.ToUpper(string(b[pos]))[0]
 			case 1:
 				c := extra[rng.Intn(len(extra))]
 				b = append(b[:pos], append([]byte{c}, b[pos:]...)...)

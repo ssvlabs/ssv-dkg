@@ -176,8 +176,8 @@ func TestInitCommandBulkFailedValidatorSendsNothing(t *testing.T) {
 	for k := 0; k < validators; k++ {
 		k := k
 		t.Run(fmt.Sprintf("validator_%d_fails", k), func(t *testing.T) {
-			nonce := firstNonce + uint64(10*k)
-			failing := nonce + uint64(k)
+			nonce := firstNonce + uint64(10*k) //nolint:gosec // k is a small non-negative validator index
+			failing := nonce + uint64(k)       //nolint:gosec // k is a small non-negative validator index
 			args, err := json.Marshal([]string{
 				"--operatorIDs", "11,22,33,44",
 				"--operatorsInfo", string(infoJSON),
@@ -234,7 +234,7 @@ func TestInitCommandBulkFailedValidatorSendsNothing(t *testing.T) {
 			require.Empty(t, byNonce[failing], "the failed validator sends nothing")
 			var lines []string
 			for v := 0; v < validators; v++ {
-				n := nonce + uint64(v)
+				n := nonce + uint64(v) //nolint:gosec // v is a small non-negative validator index
 				total := 0
 				for _, c := range byNonce[n] {
 					total += c

@@ -591,7 +591,7 @@ func exportFindings(t *testing.T, dir string, secrets map[string]string) []strin
 		findings = append(findings, fmt.Sprintf("files %v, want %v", names, exportedFiles))
 	}
 	for _, name := range names {
-		b, err := os.ReadFile(filepath.Join(dir, name))
+		b, err := os.ReadFile(filepath.Join(dir, name)) //nolint:gosec // file listed from the test's own export directory
 		require.NoError(t, err)
 		low := strings.ToLower(string(b))
 		for label, s := range secrets {
@@ -628,12 +628,12 @@ func requireScanFindsPlantedSecrets(t *testing.T, e *outputEnv, dir string, v *v
 	plant := func(name string, extra []byte) []string {
 		work := t.TempDir()
 		for _, f := range exportedFiles {
-			b, err := os.ReadFile(filepath.Join(dir, f))
+			b, err := os.ReadFile(filepath.Join(dir, f)) //nolint:gosec // fixed export file name in the test's own directory
 			require.NoError(t, err)
 			require.NoError(t, os.WriteFile(filepath.Join(work, f), b, 0o600))
 		}
 		path := filepath.Join(work, name)
-		b, _ := os.ReadFile(path)
+		b, _ := os.ReadFile(path) //nolint:gosec // file in the test's own temporary directory
 		require.NoError(t, os.WriteFile(path, append(b, extra...), 0o600))
 		return exportFindings(t, work, secrets)
 	}

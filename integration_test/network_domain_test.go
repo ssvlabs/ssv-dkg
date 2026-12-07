@@ -426,7 +426,7 @@ func newTamperingProxy(t *testing.T, target string) *tamperingProxy {
 			w.WriteHeader(http.StatusBadGateway)
 			return
 		}
-		defer resp.Body.Close()
+		defer func() { _ = resp.Body.Close() }()
 		out, _ := io.ReadAll(resp.Body)
 		if p.armed.Load() && resp.StatusCode == http.StatusOK {
 			out = p.tamper(out)

@@ -197,7 +197,7 @@ func TestWireMessagesMatchSpec(t *testing.T) {
 			for i := 0; i < 8; i++ {
 				if i > 0 {
 					var c [20]byte
-					rng.Read(c[:])
+					_, _ = rng.Read(c[:])
 					e.setDomain(rng.Uint64(), c)
 				}
 				for _, m := range e.resigns {

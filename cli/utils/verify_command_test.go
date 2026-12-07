@@ -66,7 +66,7 @@ func writeCeremony(t *testing.T, dir string, out *ceremonyOutput) {
 
 func rewriteJSON(t *testing.T, path string, f func(v any)) {
 	t.Helper()
-	b, err := os.ReadFile(path)
+	b, err := os.ReadFile(path) //nolint:gosec // test-only path from trusted caller
 	require.NoError(t, err)
 	var v any
 	require.NoError(t, json.Unmarshal(b, &v))
@@ -105,7 +105,7 @@ func copyDir(t *testing.T, src, dst string) {
 		if d.IsDir() {
 			return os.MkdirAll(target, 0o750)
 		}
-		b, err := os.ReadFile(p)
+		b, err := os.ReadFile(p) //nolint:gosec // path walked inside the test's own copy source
 		if err != nil {
 			return err
 		}
@@ -205,7 +205,7 @@ func TestVerifyCommand(t *testing.T) {
 			rewriteJSON(t, filepath.Join(subDirs(t, dir)[0], "keyshares.json"), func(v any) { v.(map[string]any)["version"] = "v2.0.1" })
 		}), validators: 1, owner: vcOwner, nonce: vcNonce, withdraw: single.Withdraw, wantErr: []string{`"v2.0.1"`}},
 		{name: "v2.0.0/version_v1.2.0", prepare: ceremony(single, func(t *testing.T, dir string) {
-			rewriteJSON(t, filepath.Join(subDirs(t, dir)[0], "keyshares.json"), func(v any) { v.(map[string]any)["version"] = "v1.2.0" })
+			rewriteJSON(t, filepath.Join(subDirs(t, dir)[0], "keyshares.json"), func(v any) { v.(map[string]any)["version"] = wire.KeysharesVersionV120 })
 		}), validators: 1, owner: vcOwner, nonce: vcNonce, withdraw: single.Withdraw, wantErr: []string{"v1.2.0"}},
 		{name: "v2.0.0/empty_layout", prepare: ceremony(single, func(t *testing.T, dir string) {
 			rewriteJSON(t, filepath.Join(subDirs(t, dir)[0], "keyshares.json"), func(v any) { firstItem(v, "payload")["sharesData"] = "0x" })
@@ -305,7 +305,7 @@ func TestWriteResultsSharePoP(t *testing.T) {
 			ks.Shares[0].Payload.SharesData = "0x" + hex.EncodeToString(b)
 		},
 		"chainId_absent": func(ks *wire.KeySharesCLI) { ks.Shares[0].ShareData.ChainID = nil },
-		"version_v1.2.0": func(ks *wire.KeySharesCLI) { ks.Version = "v1.2.0" },
+		"version_v1.2.0": func(ks *wire.KeySharesCLI) { ks.Version = wire.KeysharesVersionV120 },
 		"appended_signature": func(ks *wire.KeySharesCLI) {
 			ks.Shares[0].Payload.SharesData += ks.Shares[0].Payload.SharesData[2 : 2+192]
 		},

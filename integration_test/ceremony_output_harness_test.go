@@ -80,7 +80,7 @@ func newSpyProxy(t *testing.T, id uint64, target string) *spyProxy {
 			w.WriteHeader(http.StatusBadGateway)
 			return
 		}
-		defer resp.Body.Close()
+		defer func() { _ = resp.Body.Close() }()
 		out, _ := io.ReadAll(resp.Body)
 		if resp.StatusCode == http.StatusOK {
 			p.mu.Lock()
@@ -303,7 +303,7 @@ func snapshotDir(t *testing.T, dir string) map[string]string {
 			out[rel+"/"] = "dir"
 			return nil
 		}
-		b, err := os.ReadFile(path)
+		b, err := os.ReadFile(path) //nolint:gosec // path walked inside the test's own output directory
 		if err != nil {
 			return err
 		}
@@ -520,7 +520,7 @@ func requireOutputCopies(t *testing.T, e *outputEnv, want *expectedOutput, out [
 
 func requireFileBytes(t *testing.T, path string, want []byte) {
 	t.Helper()
-	got, err := os.ReadFile(path)
+	got, err := os.ReadFile(path) //nolint:gosec // test-only path from trusted caller
 	require.NoError(t, err)
 	require.Equal(t, string(want), string(got), path)
 }
@@ -558,7 +558,7 @@ func requireWrittenCopies(t *testing.T, want *expectedOutput, out []*validatorOu
 		requireFileBytes(t, filepath.Join(vdir, "proofs.json"), append(mustJSON(t, v.proofs), '\n'))
 	}
 	if len(out) > 1 {
-		b, err := os.ReadFile(filepath.Join(cdir, "keyshares.json"))
+		b, err := os.ReadFile(filepath.Join(cdir, "keyshares.json")) //nolint:gosec // file the test's own ceremony wrote
 		require.NoError(t, err)
 		var stored wire.KeySharesCLI
 		require.NoError(t, json.Unmarshal(b, &stored))

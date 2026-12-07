@@ -281,7 +281,7 @@ func routeArgs(t *testing.T, route string, f routeFixture, spyURL string) []stri
 		args = append(args, "--proofsFilePath", "proofs.json", "--tlsInsecure", "--signatures", strings.Repeat("00", 65))
 	case "generate-reshare-msg":
 		args = append(args, "--proofsFilePath", "proofs.json", "--newOperatorIDs", "22,33,44,55")
-	case "reshare":
+	case reshareRoute:
 		args = append(args, "--proofsFilePath", "proofs.json", "--newOperatorIDs", "22,33,44,55", "--tlsInsecure", "--signatures", strings.Repeat("00", 65))
 	default:
 		t.Fatalf("unknown route %s", route)
@@ -318,6 +318,9 @@ func runChild(t *testing.T, route string, args []string, f routeFixture) childRe
 }
 
 var routes = []string{"init", "generate-resign-msg", "resign", "generate-reshare-msg", "reshare"}
+
+// reshareRoute is the reshare command, the one route that also reaches the new committee.
+const reshareRoute = "reshare"
 
 var hashPattern = regexp.MustCompile(`[0-9a-fA-F]{64}`)
 
@@ -401,7 +404,7 @@ func TestRouteSendsSelectedNetwork(t *testing.T) {
 				reqs := spy.requests()
 				require.NotEmpty(t, reqs, "no request reached an operator; output:\n%s", res.output)
 				ops := 4
-				if route == "reshare" {
+				if route == reshareRoute {
 					ops = 5 // old and new committees together
 				}
 				require.Len(t, reqs, ops)
@@ -415,7 +418,7 @@ func TestRouteSendsSelectedNetwork(t *testing.T) {
 					if route != "init" {
 						require.Equal(t, f.proofs[0].Proof.ValidatorPubKey, r.valPubs[0])
 					}
-					if route == "reshare" {
+					if route == reshareRoute {
 						require.Equal(t, []uint64{22, 33, 44, 55}, r.newOpIDs[0])
 					}
 				}

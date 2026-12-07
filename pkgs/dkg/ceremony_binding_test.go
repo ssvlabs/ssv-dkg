@@ -615,7 +615,7 @@ func fixtureProofs(n int) []*spec.SignedProof {
 		for i := 0; i < n; i++ {
 			res, err := spec.BuildResult(uint64(i+1), [24]byte{}, fixtures.ShareSK(fixtureShares[n][i]), //nolint:gosec // small test values
 				fixtures.OperatorSK(fixtureOperatorSKs[i]), validatorPK, fixtures.TestOwnerAddress, wc,
-				[4]byte{0x10, 0x00, 0x09, 0x10}, 0, phase0.Gwei(spec_crypto.MIN_ACTIVATION_BALANCE),
+				[4]byte{0x10, 0x00, 0x09, 0x10}, 0, spec_crypto.MIN_ACTIVATION_BALANCE,
 				560048, [20]byte(common.HexToAddress("0x58410Bef803ECd7E63B23664C586A6DB72DAf59c")))
 			if err != nil {
 				panic(err)
@@ -752,14 +752,14 @@ func TestResignRefusesUnauthenticatedOrMismatchedShare(t *testing.T) {
 				}), 1},
 				{"share_key_of_another_operator", hoodi, resign(func(m *wire.ResignMessage, key *rsa.PrivateKey) {
 					p := *m.Proofs[id-1].Proof
-					p.SharePubKey = m.Proofs[id%uint64(n)].Proof.SharePubKey
+					p.SharePubKey = m.Proofs[id%uint64(n)].Proof.SharePubKey //nolint:gosec // n is a small committee size
 					resignProof(m, key, &p)
 				}), 1},
 				{"proof_not_signed_by_own_key", hoodi, resign(func(m *wire.ResignMessage, key *rsa.PrivateKey) {
 					m.Proofs[id-1].Signature = bytes.Repeat([]byte{0x01}, 256)
 				}), 0},
 				{"proof_of_another_operator", hoodi, resign(func(m *wire.ResignMessage, key *rsa.PrivateKey) {
-					m.Proofs[id-1] = m.Proofs[id%uint64(n)]
+					m.Proofs[id-1] = m.Proofs[id%uint64(n)] //nolint:gosec // n is a small committee size
 				}), 0},
 				{"proof_for_another_validator", hoodi, resign(func(m *wire.ResignMessage, key *rsa.PrivateKey) {
 					other := 4

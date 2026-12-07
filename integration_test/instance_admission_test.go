@@ -56,7 +56,7 @@ func newFanProxy(t *testing.T, target string) *fanProxy {
 		if err != nil {
 			return fanResponse{status: http.StatusBadGateway, body: []byte(err.Error())}
 		}
-		defer resp.Body.Close()
+		defer func() { _ = resp.Body.Close() }()
 		out, _ := io.ReadAll(resp.Body)
 		return fanResponse{status: resp.StatusCode, body: out}
 	}
@@ -192,7 +192,7 @@ func TestSameRequestAdmittedOnce(t *testing.T) {
 			sk := newOwnerKey(t)
 			e, fan, x := newFanEnv(t, all[:n+1], 1, eth_crypto.PubkeyToAddress(sk.PublicKey))
 			ids := all[:n]
-			nonce := uint64(40 + n)
+			nonce := uint64(40 + n) //nolint:gosec // n is a committee size, 4 or 7
 			// the proofs resign and reshare take, from an init whose requests reach x once
 			setup, err := e.runInit(t, ids, testNetwork, nonce+3)
 			require.NoError(t, err)

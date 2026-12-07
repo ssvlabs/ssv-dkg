@@ -71,7 +71,7 @@ type networkError struct {
 func (e *networkError) Error() string {
 	// The name is quoted as given, so that an empty or padded name is visible in the message.
 	supported := strings.Join(SupportedNetworkNames(), ", ")
-	if e.kind == ErrUnsupportedNetwork {
+	if errors.Is(e.kind, ErrUnsupportedNetwork) {
 		return fmt.Sprintf(`network "%s" is not supported by this version of ssv-dkg, which produces keyshares for the SSV Glamsterdam fork; supported networks: %s; use ssv-dkg %s for %s`,
 			e.name, supported, legacyVersion, e.name)
 	}

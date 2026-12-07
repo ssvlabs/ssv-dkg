@@ -48,7 +48,7 @@ func bindToOperator(operatorID uint64, tsp *wire.SignedTransport, ops []*spec.Op
 	}
 	got, err := spec_crypto.ParseRSAPublicKey(tsp.Signer)
 	if err != nil {
-		return fmt.Errorf("operator %d: %w: the signer key does not parse: %v", operatorID, errResponseNotBound, err)
+		return fmt.Errorf("operator %d: %w: the signer key does not parse: %w", operatorID, errResponseNotBound, err)
 	}
 	if !want.Equal(got) {
 		return fmt.Errorf("operator %d: %w: it is signed with another key", operatorID, errResponseNotBound)

@@ -180,12 +180,16 @@ func (c *ceremonyContext) verifyResult(resData *wire.ResultData, operatorID uint
 		return nil, nil, nil, errors.New("result carries no deposit data")
 	}
 	var dep *wire.DepositDataCLI
-	if err := decodeCanonicalJSON(resData.DepositData, &dep); err != nil || dep == nil {
-		return nil, nil, nil, fmt.Errorf("deposit data: %v", err)
+	if err := decodeCanonicalJSON(resData.DepositData, &dep); err != nil {
+		return nil, nil, nil, fmt.Errorf("deposit data: %w", err)
+	} else if dep == nil {
+		return nil, nil, nil, errors.New("deposit data: <nil>")
 	}
 	var ks *wire.KeySharesCLI
-	if err := decodeCanonicalJSON(resData.KeysharesData, &ks); err != nil || ks == nil {
-		return nil, nil, nil, fmt.Errorf("keyshares: %v", err)
+	if err := decodeCanonicalJSON(resData.KeysharesData, &ks); err != nil {
+		return nil, nil, nil, fmt.Errorf("keyshares: %w", err)
+	} else if ks == nil {
+		return nil, nil, nil, errors.New("keyshares: <nil>")
 	}
 	var proofs []*wire.SignedProof
 	if err := decodeCanonicalJSON(resData.Proofs, &proofs); err != nil {
@@ -254,7 +258,7 @@ func (c *ceremonyContext) verifyResult(resData *wire.ResultData, operatorID uint
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	gotProof, err := proofs[pos].SignedProof.MarshalSSZ()
+	gotProof, err := proofs[pos].MarshalSSZ()
 	if err != nil || !bytes.Equal(ownProof, gotProof) {
 		return nil, nil, nil, errors.New("the proofs do not carry this operator's proof")
 	}

@@ -56,7 +56,6 @@ func encRange(n, i int) (int, int)       { return 96 + 48*n + 256*i, 96 + 48*n +
 func proofRange(n, i int) (int, int)     { return 96 + 304*n + 96*i, 96 + 304*n + 96*(i+1) }
 func part(b []byte, lo, hi int) []byte   { return append([]byte(nil), b[lo:hi]...) }
 func put(b []byte, lo, hi int, v []byte) { copy(b[lo:hi], v) }
-func thresholdOf(n int) int              { return n - (n-1)/3 }
 
 // expectation is what the checked item must match: the inputs of ValidateKeysharesCLI.
 type expectation struct {
@@ -289,7 +288,7 @@ func TestSharePoPVectorsUnderThisModule(t *testing.T) {
 			if len(enc) == 96 {
 				check = spec_crypto.CheckBLSSignatureEncoding
 			}
-			if name == "g1_sign_bit_flipped" {
+			if name == negatedG1Encoding {
 				// The negated point is another valid key.
 				require.NoError(t, check(enc))
 				return
@@ -304,6 +303,13 @@ var encodingNames = []string{
 	"g2_infinity_nonzero_x", "g1_infinity_sign_bit", "g2_infinity_sign_bit", "g1_uncompressed_flag_cleared",
 	"g1_sign_bit_flipped", "g1_last_bit_flip_off_curve", "g1_last_bit_flip_on_curve_non_subgroup",
 }
+
+const (
+	// negatedG1Encoding is the one encoding in encodingNames that is a valid point: another key.
+	negatedG1Encoding = "g1_sign_bit_flipped"
+	// shareKeyPosition is the position of an operator's share key in the shares data.
+	shareKeyPosition = "share_key"
+)
 
 // ---- v2.0.0 items: valid ceremony output ----
 
@@ -393,10 +399,12 @@ func sharePoPItemCases(n int, out *ceremonyOutput, rng *rand.Rand) []itemCase {
 
 	return []itemCase{
 		// The file version.
-		{name: "version_v1.2.0", mutate: func(_ *testing.T, ks *wire.KeySharesCLI, _ *expectation, _ *validatorOutput) { ks.Version = "v1.2.0" },
+		{name: "version_v1.2.0", mutate: func(_ *testing.T, ks *wire.KeySharesCLI, _ *expectation, _ *validatorOutput) {
+			ks.Version = wire.KeysharesVersionV120
+		},
 			check: requireIs(crypto.ErrKeysharesDomainInLegacyItem), checkExpected: contains("v1.2.0")},
 		{name: "version_v1.2.0_without_domain", mutate: func(_ *testing.T, ks *wire.KeySharesCLI, _ *expectation, _ *validatorOutput) {
-			ks.Version = "v1.2.0"
+			ks.Version = wire.KeysharesVersionV120
 			ks.Shares[0].ShareData.ChainID, ks.Shares[0].ShareData.ContractAddress = nil, nil
 		}, check: requireIs(crypto.ErrSharesDataLayout), checkExpected: contains("v1.2.0")},
 		{name: "version_v1.1.0_without_domain", mutate: func(_ *testing.T, ks *wire.KeySharesCLI, _ *expectation, _ *validatorOutput) {
@@ -688,7 +696,7 @@ func TestValidateKeysharesCLIEncodingVectorsInPayload(t *testing.T) {
 		j := rng.Intn(4)
 		var positions []string
 		if len(enc) == 48 {
-			positions = []string{"share_key", "validator_key"}
+			positions = []string{shareKeyPosition, "validator_key"}
 		} else {
 			positions = []string{"signature", "proof"}
 		}
@@ -698,7 +706,7 @@ func TestValidateKeysharesCLIEncodingVectorsInPayload(t *testing.T) {
 				e := expectationOf(out, v)
 				b := sharesDataOf(t, ks)
 				switch pos {
-				case "share_key":
+				case shareKeyPosition:
 					lo, hi := pkRange(4, j)
 					put(b, lo, hi, enc)
 				case "validator_key":
@@ -714,12 +722,12 @@ func TestValidateKeysharesCLIEncodingVectorsInPayload(t *testing.T) {
 				setSharesData(ks, b)
 				err := crypto.ValidateKeysharesCLI(ks, e.ops, e.owner, e.nonce, e.valPub)
 				switch {
-				case name == "g1_sign_bit_flipped" && pos == "share_key":
+				case name == negatedG1Encoding && pos == shareKeyPosition:
 					// A valid key in place of the real one: rejected at reconstruction, naming no operator.
 					requireReconstruction(t, err)
-				case name == "g1_sign_bit_flipped":
+				case name == negatedG1Encoding:
 					requireStep(t, err, spec_crypto.SharePoPStepRegistrationSignature)
-				case pos == "share_key" || pos == "proof":
+				case pos == shareKeyPosition || pos == "proof":
 					requireStep(t, err, spec_crypto.SharePoPStepEncoding, ids[j])
 				default:
 					requireStep(t, err, spec_crypto.SharePoPStepEncoding)

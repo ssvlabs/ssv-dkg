@@ -288,7 +288,7 @@ func storedKeyshares(t *testing.T, dir string) []storedFile {
 		}
 	}
 	for _, p := range paths {
-		b, err := os.ReadFile(dir + "/" + p)
+		b, err := os.ReadFile(dir + "/" + p) //nolint:gosec // file listed from the test's own storage directory
 		require.NoError(t, err)
 		out = append(out, storedFile{path: p, content: string(b)})
 	}

@@ -631,11 +631,15 @@ func (c *Initiator) verifyCeremonyResults(
 // shares data must be the verified shares data.
 func decodeOwnedOutput(depositData, keysharesData, proofsData, sharesData []byte) (*ceremonyOutput, error) {
 	out := &ceremonyOutput{}
-	if err := json.Unmarshal(depositData, &out.depositData); err != nil || out.depositData == nil {
-		return nil, fmt.Errorf("decode own deposit data: %v", err)
+	if err := json.Unmarshal(depositData, &out.depositData); err != nil {
+		return nil, fmt.Errorf("decode own deposit data: %w", err)
+	} else if out.depositData == nil {
+		return nil, errors.New("decode own deposit data: <nil>")
 	}
-	if err := json.Unmarshal(keysharesData, &out.keyshares); err != nil || out.keyshares == nil {
-		return nil, fmt.Errorf("decode own keyshares: %v", err)
+	if err := json.Unmarshal(keysharesData, &out.keyshares); err != nil {
+		return nil, fmt.Errorf("decode own keyshares: %w", err)
+	} else if out.keyshares == nil {
+		return nil, errors.New("decode own keyshares: <nil>")
 	}
 	if err := json.Unmarshal(proofsData, &out.proofs); err != nil {
 		return nil, fmt.Errorf("decode own proofs: %w", err)

@@ -67,7 +67,7 @@ func newRebindingProxy(t *testing.T, target string) *rebindingProxy {
 			w.WriteHeader(http.StatusBadGateway)
 			return
 		}
-		defer resp.Body.Close()
+		defer func() { _ = resp.Body.Close() }()
 		out, _ := io.ReadAll(resp.Body)
 		if resp.StatusCode == http.StatusOK {
 			out = p.alter(t, out)
