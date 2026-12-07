@@ -4,6 +4,8 @@ import (
 	"crypto/rsa"
 	"time"
 
+	"github.com/ethereum/go-ethereum/common"
+
 	spec "github.com/ssvlabs/dkg-spec"
 )
 
@@ -161,6 +163,10 @@ type ShareData struct {
 	OwnerAddress string           `json:"ownerAddress"`
 	PublicKey    string           `json:"publicKey"`
 	Operators    []*spec.Operator `json:"operators"`
+	// ChainID and ContractAddress name the deployment a v2.0.0 item registers on. Nil means the
+	// member is absent from the file; legacy items have neither.
+	ChainID         *uint64         `json:"chainId,omitempty"`
+	ContractAddress *common.Address `json:"contractAddress,omitempty"`
 }
 
 type Payload struct {

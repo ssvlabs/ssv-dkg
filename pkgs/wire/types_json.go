@@ -5,11 +5,15 @@ import (
 	"crypto/rsa"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+
+	"github.com/ethereum/go-ethereum/common"
 
 	spec "github.com/ssvlabs/dkg-spec"
 	spec_crypto "github.com/ssvlabs/dkg-spec/crypto"
@@ -237,11 +241,63 @@ func (o *OperatorCLI) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// SharesDataLayout is the byte layout of an item's shares data.
+type SharesDataLayout int
+
+const (
+	// LegacyLayout is signature ‖ share public keys ‖ encrypted shares (v1.1.0 and v1.2.0 files).
+	LegacyLayout SharesDataLayout = iota + 1
+	// SharePoPLayout is signature ‖ share public keys ‖ encrypted shares ‖ share proofs (v2.0.0
+	// files).
+	SharePoPLayout
+)
+
+// Keyshares file versions.
+const (
+	KeysharesVersionV110 = "v1.1.0"
+	KeysharesVersionV120 = "v1.2.0"
+	KeysharesVersionV200 = "v2.0.0"
+)
+
+var (
+	ErrUnknownKeysharesVersion = errors.New("unknown keyshares file version")
+	ErrInvalidChainID          = errors.New("invalid chainId: want a JSON integer from 0 to 18446744073709551615")
+	ErrInvalidContractAddress  = errors.New("invalid contractAddress: want 0x-prefixed EIP-55 checksummed text")
+)
+
+// KeysharesVersionLayout returns the shares data layout of a keyshares file of version v. Only the
+// exact version strings v1.1.0, v1.2.0 and v2.0.0 are known.
+func KeysharesVersionLayout(v string) (SharesDataLayout, error) {
+	switch v {
+	case KeysharesVersionV110, KeysharesVersionV120:
+		return LegacyLayout, nil
+	case KeysharesVersionV200:
+		return SharePoPLayout, nil
+	default:
+		return 0, fmt.Errorf("%w %q", ErrUnknownKeysharesVersion, v)
+	}
+}
+
+// ShareDataJson is the JSON form of ShareData, with its members in the order the SSV SDK writes them.
+// The chain ID and the contract address are written only when set (v2.0.0 items).
 type ShareDataJson struct {
-	OwnerNonce   uint64      `json:"ownerNonce"`
-	OwnerAddress string      `json:"ownerAddress"`
-	PublicKey    string      `json:"publicKey"`
-	Operators    []*Operator `json:"operators"`
+	OwnerNonce      uint64      `json:"ownerNonce"`
+	OwnerAddress    string      `json:"ownerAddress"`
+	PublicKey       string      `json:"publicKey"`
+	Operators       []*Operator `json:"operators"`
+	ChainID         *uint64     `json:"chainId,omitempty"`
+	ContractAddress string      `json:"contractAddress,omitempty"`
+}
+
+// shareDataDecodeJSON reads the members of ShareDataJson. The chain ID and the contract address are
+// kept raw so that a present but invalid value (null included) is told apart from an absent member.
+type shareDataDecodeJSON struct {
+	OwnerNonce      uint64          `json:"ownerNonce"`
+	OwnerAddress    string          `json:"ownerAddress"`
+	PublicKey       string          `json:"publicKey"`
+	Operators       []*Operator     `json:"operators"`
+	ChainID         json.RawMessage `json:"chainId"`
+	ContractAddress json.RawMessage `json:"contractAddress"`
 }
 
 // Custom MarshalJSON method
@@ -252,30 +308,100 @@ func (sd *ShareData) MarshalJSON() ([]byte, error) {
 		specOperators[i] = NewOperatorFromSpec(*op)
 	}
 	// Create a struct to encode into JSON that uses the spec.Operator type
-	return json.Marshal(&ShareDataJson{
+	out := &ShareDataJson{
 		OwnerNonce:   sd.OwnerNonce,
 		OwnerAddress: sd.OwnerAddress,
 		PublicKey:    sd.PublicKey,
 		Operators:    specOperators,
-	})
+	}
+	if sd.ChainID != nil {
+		chainID := *sd.ChainID
+		out.ChainID = &chainID
+	}
+	if sd.ContractAddress != nil {
+		out.ContractAddress = sd.ContractAddress.Hex()
+	}
+	return json.Marshal(out)
 }
 
 // Custom UnmarshalJSON method
 func (sd *ShareData) UnmarshalJSON(data []byte) error {
 	// Struct to decode from JSON that uses the spec.Operator type
-	var dataJson ShareDataJson
+	var dataJson shareDataDecodeJSON
 	if err := json.Unmarshal(data, &dataJson); err != nil {
 		return err
+	}
+	var chainID *uint64
+	if dataJson.ChainID != nil {
+		v, err := parseChainID(dataJson.ChainID)
+		if err != nil {
+			return err
+		}
+		chainID = &v
+	}
+	var contract *common.Address
+	if dataJson.ContractAddress != nil {
+		v, err := parseContractAddress(dataJson.ContractAddress)
+		if err != nil {
+			return err
+		}
+		contract = &v
 	}
 	sd.OwnerAddress = dataJson.OwnerAddress
 	sd.OwnerNonce = dataJson.OwnerNonce
 	sd.PublicKey = dataJson.PublicKey
-	// Convert []*spec.Operator back to []*Operator
-	sd.Operators = make([]*spec.Operator, len(dataJson.Operators))
-	for i, op := range dataJson.Operators {
-		sd.Operators[i] = op.ToSpecOperator()
+	// Convert []*spec.Operator back to []*Operator. An absent or null list stays nil.
+	sd.Operators = nil
+	if dataJson.Operators != nil {
+		sd.Operators = make([]*spec.Operator, len(dataJson.Operators))
+		for i, op := range dataJson.Operators {
+			sd.Operators[i] = op.ToSpecOperator()
+		}
 	}
+	sd.ChainID = chainID
+	sd.ContractAddress = contract
 	return nil
+}
+
+// parseChainID reads a chain ID written as a JSON integer: decimal digits with no sign, fraction,
+// exponent or leading zero, at most 2^64-1. null and every other JSON value are invalid.
+func parseChainID(raw json.RawMessage) (uint64, error) {
+	s := string(raw)
+	valid := s != "" && (len(s) == 1 || s[0] != '0')
+	for _, c := range s {
+		if c < '0' || c > '9' {
+			valid = false
+		}
+	}
+	if !valid {
+		return 0, fmt.Errorf("%w, got %s", ErrInvalidChainID, s)
+	}
+	v, err := strconv.ParseUint(s, 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("%w, got %s", ErrInvalidChainID, s)
+	}
+	return v, nil
+}
+
+// parseContractAddress reads a contract address written as a JSON string holding "0x" and 40 hex
+// digits in EIP-55 checksummed case. null and every other JSON value are invalid.
+func parseContractAddress(raw json.RawMessage) (common.Address, error) {
+	var s string
+	if len(raw) == 0 || raw[0] != '"' || json.Unmarshal(raw, &s) != nil {
+		return common.Address{}, fmt.Errorf("%w, got %s", ErrInvalidContractAddress, raw)
+	}
+	if len(s) != 2+2*common.AddressLength || s[:2] != "0x" {
+		return common.Address{}, fmt.Errorf("%w, got %q", ErrInvalidContractAddress, s)
+	}
+	b, err := hex.DecodeString(s[2:])
+	if err != nil {
+		return common.Address{}, fmt.Errorf("%w, got %q", ErrInvalidContractAddress, s)
+	}
+	a := common.BytesToAddress(b)
+	if a.Hex() != s {
+		return common.Address{}, fmt.Errorf("%w, got %q", ErrInvalidContractAddress, s)
+	}
+	return a, nil
 }
 
 type SignedBulkResign struct {

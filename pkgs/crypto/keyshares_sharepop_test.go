@@ -704,8 +704,9 @@ func TestValidateKeysharesCLIEncodingVectorsInPayload(t *testing.T) {
 				err := crypto.ValidateKeysharesCLI(ks, e.ops, e.owner, e.nonce, e.valPub)
 				switch {
 				case name == "g1_sign_bit_flipped" && pos == "share_key":
-					// A valid key in place of the real one.
-					requireStep(t, err, spec_crypto.SharePoPStepReconstruction)
+					// A valid key in place of the real one. The first t-1 keys are the base, so the
+					// failure names the operator at position max(j, t-1).
+					requireStep(t, err, spec_crypto.SharePoPStepReconstruction, ids[max(j, thresholdOf(4)-1)])
 				case name == "g1_sign_bit_flipped":
 					requireStep(t, err, spec_crypto.SharePoPStepRegistrationSignature)
 				case pos == "share_key" || pos == "proof":

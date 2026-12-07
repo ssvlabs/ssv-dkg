@@ -51,6 +51,15 @@ func ValidateResultsDir(dir string, validatorCount int, ownerAddress common.Addr
 		return fmt.Errorf("inconsistent number of entries in aggregated deposit-data, keyshares and proofs")
 	}
 
+	// Every keyshares file has a known version, and a validator's file has the layout of the
+	// aggregated one (v1.1.0 and v1.2.0 are one layout).
+	var aggregatedLayout wire.SharesDataLayout
+	if validatorCount > 1 {
+		if aggregatedLayout, err = wire.KeysharesVersionLayout(results.AggregatedKeyShares.Version); err != nil {
+			return fmt.Errorf("aggregated keyshares: %w", err)
+		}
+	}
+
 	// Load validator data.
 	currentNonce := ownerNonce
 	for i, validator := range results.Validators {
@@ -62,6 +71,14 @@ func ValidateResultsDir(dir string, validatorCount int, ownerAddress common.Addr
 		}
 		if len(validator.KeyShares.Shares) != 1 {
 			return fmt.Errorf("validator keyshares contains more than one item")
+		}
+		layout, err := wire.KeysharesVersionLayout(validator.KeyShares.Version)
+		if err != nil {
+			return fmt.Errorf("validator keyshares: %w", err)
+		}
+		if validatorCount > 1 && layout != aggregatedLayout {
+			return fmt.Errorf("validator keyshares version %q and aggregated keyshares version %q have different layouts",
+				validator.KeyShares.Version, results.AggregatedKeyShares.Version)
 		}
 		if len(validator.Proofs) != len(validator.KeyShares.Shares[0].Payload.OperatorIDs) {
 			return fmt.Errorf("number of validator proofs does not match operator count %d %d", len(validator.Proofs), len(validator.KeyShares.Shares[0].Payload.OperatorIDs))
