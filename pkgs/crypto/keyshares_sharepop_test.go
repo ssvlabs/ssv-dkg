@@ -115,6 +115,18 @@ func stepIs(step spec_crypto.SharePoPStep, op ...uint64) func(*testing.T, error)
 	return func(t *testing.T, err error) { t.Helper(); requireStep(t, err, step, op...) }
 }
 
+// requireReconstruction requires the reconstruction step and no operator: from the share keys alone
+// a reader cannot tell which of them is wrong.
+func requireReconstruction(t *testing.T, err error) {
+	t.Helper()
+	requireStep(t, err, spec_crypto.SharePoPStepReconstruction)
+	require.NotRegexp(t, `operator \d`, err.Error())
+}
+
+func atReconstruction() func(*testing.T, error) {
+	return func(t *testing.T, err error) { t.Helper(); requireReconstruction(t, err) }
+}
+
 func both(a, b func(*testing.T, error)) func(*testing.T, error) {
 	return func(t *testing.T, err error) { t.Helper(); a(t, err); b(t, err) }
 }
@@ -345,7 +357,6 @@ type itemCase struct {
 
 func sharePoPItemCases(n int, out *ceremonyOutput, rng *rand.Rand) []itemCase {
 	ids := out.Committee.ids
-	t := thresholdOf(n)
 	j := rng.Intn(n)
 	otherNet := map[string]string{"hoodi": "hoodi-stage", "hoodi-stage": "hoodi"}[out.Network.Name]
 	sd := func(f func(b []byte, other []byte) []byte) func(*testing.T, *wire.KeySharesCLI, *expectation, *validatorOutput) {
@@ -483,7 +494,7 @@ func sharePoPItemCases(n int, out *ceremonyOutput, rng *rand.Rand) []itemCase {
 			d.Operators[1].ID = d.Operators[0].ID
 			e.ops[1].ID = e.ops[0].ID
 		}), check: contains("ascending")},
-		{name: "ids_shifted_everywhere", mutate: data(shiftIDs), check: stepIs(spec_crypto.SharePoPStepReconstruction, ids[t-1]+1000)},
+		{name: "ids_shifted_everywhere", mutate: data(shiftIDs), check: atReconstruction()},
 		{name: "operator_key_other", mutate: data(func(d *wire.ShareData, _ *wire.Payload, _ *expectation, _ *validatorOutput) {
 			d.Operators[j].PubKey = d.Operators[(j+1)%n].PubKey
 		}), check: requireIs(crypto.ErrKeysharesMismatch)},
@@ -543,11 +554,11 @@ func sharePoPItemCases(n int, out *ceremonyOutput, rng *rand.Rand) []itemCase {
 
 		// Reconstruction, with valid group points that are not on the polynomial.
 		{name: "share_key_unused_point_last", mutate: sd(func(b, o []byte) []byte { lo, hi := pkRange(n, n-1); put(b, lo, hi, part(o, lo, hi)); return b }),
-			check: stepIs(spec_crypto.SharePoPStepReconstruction, ids[n-1])},
+			check: atReconstruction()},
 		{name: "share_key_unused_point_first", mutate: sd(func(b, o []byte) []byte { lo, hi := pkRange(n, 0); put(b, lo, hi, part(o, lo, hi)); return b }),
-			check: stepIs(spec_crypto.SharePoPStepReconstruction, ids[t-1])},
+			check: atReconstruction()},
 		{name: "share_keys_swapped", mutate: sd(func(b, _ []byte) []byte { return swap(b, pkR, n-2, n-1) }),
-			check: stepIs(spec_crypto.SharePoPStepReconstruction, ids[n-2])},
+			check: atReconstruction()},
 
 		// Proofs.
 		{name: "proof_of_other_ceremony", mutate: sd(func(b, o []byte) []byte { lo, hi := proofRange(n, j); put(b, lo, hi, part(o, lo, hi)); return b }),
@@ -643,7 +654,7 @@ func TestValidateKeysharesCLIStepOrder(t *testing.T) {
 				lo, hi = proofRange(n, 0)
 				replace(b, lo, hi, part(o.SharesData, lo, hi))
 				return b
-			}, stepIs(spec_crypto.SharePoPStepReconstruction, ids[n-1])},
+			}, atReconstruction()},
 			{"first_proof_in_operator_order", func(b []byte, _ *wire.KeySharesCLI, _ *expectation) []byte {
 				for _, i := range []int{n - 1, 1} {
 					lo, hi := proofRange(n, i)
@@ -704,9 +715,8 @@ func TestValidateKeysharesCLIEncodingVectorsInPayload(t *testing.T) {
 				err := crypto.ValidateKeysharesCLI(ks, e.ops, e.owner, e.nonce, e.valPub)
 				switch {
 				case name == "g1_sign_bit_flipped" && pos == "share_key":
-					// A valid key in place of the real one. The first t-1 keys are the base, so the
-					// failure names the operator at position max(j, t-1).
-					requireStep(t, err, spec_crypto.SharePoPStepReconstruction, ids[max(j, thresholdOf(4)-1)])
+					// A valid key in place of the real one: rejected at reconstruction, naming no operator.
+					requireReconstruction(t, err)
 				case name == "g1_sign_bit_flipped":
 					requireStep(t, err, spec_crypto.SharePoPStepRegistrationSignature)
 				case pos == "share_key" || pos == "proof":

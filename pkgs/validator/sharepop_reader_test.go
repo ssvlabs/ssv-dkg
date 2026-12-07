@@ -65,6 +65,16 @@ func stepIs(step spec_crypto.SharePoPStep, op ...uint64) func(*testing.T, error)
 	return func(t *testing.T, err error) { t.Helper(); requireStep(t, err, step, op...) }
 }
 
+// atReconstruction requires the reconstruction step and no operator: from the share keys alone a
+// reader cannot tell which of them is wrong.
+func atReconstruction() func(*testing.T, error) {
+	return func(t *testing.T, err error) {
+		t.Helper()
+		requireStep(t, err, spec_crypto.SharePoPStepReconstruction)
+		require.NotRegexp(t, `operator \d`, err.Error())
+	}
+}
+
 func isErr(target error) func(*testing.T, error) {
 	return func(t *testing.T, err error) {
 		t.Helper()
@@ -324,7 +334,7 @@ func TestValidateResultsSharePoP(t *testing.T) {
 			}, stepIs(spec_crypto.SharePoPStepRegistrationSignature)},
 			{"share_key_unused_point", func(t *testing.T, in *resultsInput) {
 				setBytes(t, in, func(b []byte) []byte { lo, hi := pkAt(n, n-1); copy(b[lo:hi], otherKeys.SharesData[lo:hi]); return b })
-			}, stepIs(spec_crypto.SharePoPStepReconstruction, ids[n-1])},
+			}, atReconstruction()},
 			{"proof_of_other_ceremony", func(t *testing.T, in *resultsInput) {
 				setBytes(t, in, func(b []byte) []byte { lo, hi := proofAt(n, j); copy(b[lo:hi], otherKeys.SharesData[lo:hi]); return b })
 			}, stepIs(spec_crypto.SharePoPStepProof, ids[j])},
