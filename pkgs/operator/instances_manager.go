@@ -35,6 +35,10 @@ func (s *Switch) CreateInstance(reqID [24]byte, operators []*spec.Operator, mess
 	if err != nil {
 		return nil, nil, err
 	}
+	ceremony, err := newCeremonyContext(reqID, operatorID, network, message)
+	if err != nil {
+		return nil, nil, err
+	}
 	bchan := make(chan []byte, 1)
 	broadcast := func(msg []byte) error {
 		bchan <- msg
@@ -90,7 +94,10 @@ func (s *Switch) CreateInstance(reqID [24]byte, operators []*spec.Operator, mess
 		if !ok {
 			return nil, nil, fmt.Errorf("create instance: response channel closed")
 		}
-		return &instWrapper{owner, initiatorPublicKey, bchan}, res, nil
+		inst := &instWrapper{owner, initiatorPublicKey, bchan}
+		ceremony.recordResponse(res)
+		s.bindCeremony(reqID, inst, ceremony)
+		return inst, res, nil
 	case <-ctx.Done():
 		return nil, nil, fmt.Errorf("create instance: timed out waiting for initial response: %w", ctx.Err())
 	}
@@ -151,6 +158,7 @@ func (s *Switch) cleanInstances() int {
 		if time.Now().After(instime.Add(MaxInstanceTime)) {
 			delete(s.Instances, id)
 			delete(s.InstanceInitTime, id)
+			delete(s.ceremonies, id)
 			count++
 		}
 	}
@@ -431,6 +439,7 @@ func (s *Switch) validateInstances(reqID InstanceID) error {
 		}
 		delete(s.Instances, reqID)
 		delete(s.InstanceInitTime, reqID)
+		delete(s.ceremonies, reqID)
 	}
 	s.Mtx.Unlock()
 	return nil

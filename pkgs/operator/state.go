@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/rsa"
-	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"sync"
@@ -45,6 +43,8 @@ type Switch struct {
 	PubKeyBytes      []byte
 	OperatorID       uint64
 	EthClient        eip1271.ETHClient
+	// ceremonies holds the ceremony context of each instance, bound to that instance; guarded by Mtx.
+	ceremonies map[InstanceID]*boundCeremony
 }
 
 // validateReshareStructure runs the reshare message checks that do not depend on this
@@ -162,12 +162,16 @@ func (s *Switch) ProcessMessage(dkgMsg []byte) ([]byte, error) {
 		return nil, utils.ErrMissingInstance
 	}
 	resp, err := inst.ProcessMessages(st)
+	if err == nil {
+		s.recordCeremonyResponse(id, inst, resp)
+	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		s.Mtx.Lock()
 		current, ok := s.Instances[id]
 		if ok && current == inst {
 			delete(s.Instances, id)
 			delete(s.InstanceInitTime, id)
+			delete(s.ceremonies, id)
 		}
 		s.Mtx.Unlock()
 	}
@@ -220,58 +224,39 @@ func (s *Switch) Pong() ([]byte, error) {
 	return s.MarshallAndSign(pong, wire.PongMessageType, s.OperatorID, [24]byte{})
 }
 
+// SaveResultData stores the output a /results message carries, only when it is the verified output of
+// the ceremony instance it names. The expected deployment, owner, nonce, validator key and operators
+// come from that authenticated instance; the file must pass the complete check on them before
+// anything is written. A legacy file, a file of another instance or a file that fails any check
+// stores nothing.
 func (s *Switch) SaveResultData(incMsg *wire.SignedTransport, outputPath string) error {
 	resData := &wire.ResultData{}
 	err := resData.UnmarshalSSZ(incMsg.Message.Data)
 	if err != nil {
 		return fmt.Errorf("failed to ssz unmarshal message: probably an upgrade to latest version needed: %w", err)
 	}
-	_, err = s.VerifyIncomingMessage(incMsg)
+	inst, operatorID, err := s.authenticatedResultInstance(incMsg, resData)
 	if err != nil {
 		return err
 	}
-	// Assuming depJson, ksJson, and proofs can be singular instances based on your logic
-	var depJson *wire.DepositDataCLI
-	if len(resData.DepositData) != 0 {
-		err = json.Unmarshal(resData.DepositData, &depJson)
-		if err != nil {
-			return err
-		}
-	}
-	var ksJson *wire.KeySharesCLI
-	err = json.Unmarshal(resData.KeysharesData, &ksJson)
+	want, err := s.ceremonyOf(InstanceID(resData.Identifier), inst)
 	if err != nil {
 		return err
 	}
-	var proof []*wire.SignedProof
-	err = json.Unmarshal(resData.Proofs, &proof)
+	dep, ks, proofs, err := want.verifyResult(resData, operatorID)
 	if err != nil {
 		return err
 	}
-	// Save results.
-	depositDataArr := []*wire.DepositDataCLI{depJson}
-	keySharesArr := []*wire.KeySharesCLI{ksJson}
-	proofsArr := [][]*wire.SignedProof{proof}
-	withdrawCreds, err := hex.DecodeString(depJson.WithdrawalCredentials)
-	if err != nil {
-		return fmt.Errorf("failed to decode withdrawal credentials: %w", err)
-	}
-	if err := spec_crypto.ValidateWithdrawalCredentials(withdrawCreds); err != nil {
-		return fmt.Errorf("invalid withdrawal credentials: %w", err)
-	}
-	_, withdrawAddress := crypto.ParseWithdrawalCredentials(withdrawCreds)
-	if len(keySharesArr) == 0 || len(keySharesArr[0].Shares) == 0 {
-		return fmt.Errorf("empty keyshares result")
-	}
+	_, withdrawAddress := crypto.ParseWithdrawalCredentials(want.withdrawalCredentials)
 	return cli_utils.WriteResults(
 		s.Logger,
-		depositDataArr,
-		keySharesArr,
-		proofsArr,
+		[]*wire.DepositDataCLI{dep},
+		[]*wire.KeySharesCLI{ks},
+		[][]*wire.SignedProof{proofs},
 		true,
 		1,
-		eth_common.HexToAddress(keySharesArr[0].Shares[0].ShareData.OwnerAddress),
-		keySharesArr[0].Shares[0].ShareData.OwnerNonce,
+		eth_common.Address(want.owner),
+		want.nonce,
 		eth_common.BytesToAddress(withdrawAddress),
 		outputPath,
 	)
@@ -281,30 +266,10 @@ func (s *Switch) VerifyIncomingMessage(incMsg *wire.SignedTransport) (uint64, er
 	if incMsg.Message.Type != wire.ResultMessageType {
 		return 0, fmt.Errorf("wrong message type %s expected %s", incMsg.Message.Type, wire.ResultMessageType)
 	}
-
 	resData := &wire.ResultData{}
 	if err := resData.UnmarshalSSZ(incMsg.Message.Data); err != nil {
 		return 0, fmt.Errorf("failed to ssz unmarshal message: probably an upgrade to latest version needed: %w", err)
 	}
-	s.Mtx.RLock()
-	inst, ok := s.Instances[resData.Identifier]
-	s.Mtx.RUnlock()
-	if !ok {
-		return 0, utils.ErrMissingInstance
-	}
-	msgBytes, err := incMsg.Message.MarshalSSZ()
-	if err != nil {
-		return 0, err
-	}
-	// Check that incoming message signature is valid
-	err = inst.VerifyInitiatorMessage(msgBytes, incMsg.Signature)
-	if err != nil {
-		return 0, err
-	}
-
-	operatorID, err := spec.OperatorIDByPubKey(resData.Operators, s.PubKeyBytes)
-	if err != nil {
-		return 0, err
-	}
-	return operatorID, nil
+	_, operatorID, err := s.authenticatedResultInstance(incMsg, resData)
+	return operatorID, err
 }

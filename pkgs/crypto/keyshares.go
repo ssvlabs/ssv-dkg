@@ -184,7 +184,7 @@ func validateSharePoPKeyshares(ks *wire.KeySharesCLI, operators []*spec.Operator
 		ValidatorPubKey: validatorPK,
 	})
 	if err != nil {
-		err = withoutReconstructionOperator(err)
+		err = WithoutReconstructionOperator(err)
 		if l, lerr := SharesDataLayout(sharesData, len(p.OperatorIDs)); lerr == nil && l == wire.LegacyLayout {
 			return fmt.Errorf("%w: %w", ErrSharesDataLayout, err)
 		}
@@ -193,10 +193,10 @@ func validateSharePoPKeyshares(ks *wire.KeySharesCLI, operators []*spec.Operator
 	return nil
 }
 
-// withoutReconstructionOperator removes the operator from a failure at the reconstruction step and
+// WithoutReconstructionOperator removes the operator from a failure at the reconstruction step and
 // keeps its step and cause. The share keys alone do not show which of them is wrong: a wrong key
 // among the first t-1, which the check interpolates from, makes the first key after them fail.
-func withoutReconstructionOperator(err error) error {
+func WithoutReconstructionOperator(err error) error {
 	var spe *spec_crypto.SharePoPError
 	if errors.As(err, &spe) && spe.Step == spec_crypto.SharePoPStepReconstruction && spe.HasOperatorID {
 		return &spec_crypto.SharePoPError{Step: spe.Step, Err: spe.Err}
