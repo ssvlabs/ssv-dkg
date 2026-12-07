@@ -45,6 +45,8 @@ type Switch struct {
 	EthClient        eip1271.ETHClient
 	// ceremonies holds the ceremony context of each instance, bound to that instance; guarded by Mtx.
 	ceremonies map[InstanceID]*boundCeremony
+	// creating holds the IDs admitted for a creation that is not held yet; guarded by Mtx.
+	creating map[InstanceID]struct{}
 }
 
 // validateReshareStructure runs the reshare message checks that do not depend on this
@@ -235,11 +237,14 @@ func (s *Switch) SaveResultData(incMsg *wire.SignedTransport, outputPath string)
 	if err != nil {
 		return fmt.Errorf("failed to ssz unmarshal message: probably an upgrade to latest version needed: %w", err)
 	}
-	inst, operatorID, err := s.authenticatedResultInstance(incMsg, resData)
+	if incMsg.Message.Type != wire.ResultMessageType {
+		return fmt.Errorf("wrong message type %s expected %s", incMsg.Message.Type, wire.ResultMessageType)
+	}
+	inst, want, err := s.heldCeremony(InstanceID(resData.Identifier))
 	if err != nil {
 		return err
 	}
-	want, err := s.ceremonyOf(InstanceID(resData.Identifier), inst)
+	operatorID, err := s.authenticateResult(inst, incMsg, resData)
 	if err != nil {
 		return err
 	}
@@ -270,6 +275,11 @@ func (s *Switch) VerifyIncomingMessage(incMsg *wire.SignedTransport) (uint64, er
 	if err := resData.UnmarshalSSZ(incMsg.Message.Data); err != nil {
 		return 0, fmt.Errorf("failed to ssz unmarshal message: probably an upgrade to latest version needed: %w", err)
 	}
-	_, operatorID, err := s.authenticatedResultInstance(incMsg, resData)
-	return operatorID, err
+	s.Mtx.RLock()
+	inst, ok := s.Instances[resData.Identifier]
+	s.Mtx.RUnlock()
+	if !ok {
+		return 0, utils.ErrMissingInstance
+	}
+	return s.authenticateResult(inst, incMsg, resData)
 }

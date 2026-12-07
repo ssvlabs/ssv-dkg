@@ -99,16 +99,6 @@ type boundCeremony struct {
 	ctx  *ceremonyContext
 }
 
-// bindCeremony keeps the ceremony context of a new instance.
-func (s *Switch) bindCeremony(id InstanceID, inst Instance, ctx *ceremonyContext) {
-	s.Mtx.Lock()
-	defer s.Mtx.Unlock()
-	if s.ceremonies == nil {
-		s.ceremonies = make(map[InstanceID]*boundCeremony)
-	}
-	s.ceremonies[id] = &boundCeremony{inst: inst, ctx: ctx}
-}
-
 // ceremonyOf returns the ceremony context of inst, the instance stored under id.
 func (s *Switch) ceremonyOf(id InstanceID, inst Instance) (*ceremonyContext, error) {
 	s.Mtx.RLock()
@@ -127,31 +117,37 @@ func (s *Switch) recordCeremonyResponse(id InstanceID, inst Instance, resp []byt
 	}
 }
 
-// authenticatedResultInstance returns the instance a result message names, once the message is
-// signed by the initiator that started it and names this operator.
-func (s *Switch) authenticatedResultInstance(incMsg *wire.SignedTransport, resData *wire.ResultData) (Instance, uint64, error) {
-	if incMsg.Message.Type != wire.ResultMessageType {
-		return nil, 0, fmt.Errorf("wrong message type %s expected %s", incMsg.Message.Type, wire.ResultMessageType)
-	}
+// heldCeremony returns, from one critical section, the instance held under id and the ceremony
+// context bound to it.
+func (s *Switch) heldCeremony(id InstanceID) (Instance, *ceremonyContext, error) {
 	s.Mtx.RLock()
-	inst, ok := s.Instances[resData.Identifier]
-	s.Mtx.RUnlock()
+	defer s.Mtx.RUnlock()
+	inst, ok := s.Instances[id]
 	if !ok {
-		return nil, 0, utils.ErrMissingInstance
+		return nil, nil, utils.ErrMissingInstance
+	}
+	b, ok := s.ceremonies[id]
+	if !ok || b.inst != inst {
+		return nil, nil, errors.New("the instance holds no ceremony context")
+	}
+	return inst, b.ctx, nil
+}
+
+// authenticateResult checks that a result message is signed by the initiator that started inst
+// and names this operator, and returns this operator's ID.
+func (s *Switch) authenticateResult(inst Instance, incMsg *wire.SignedTransport, resData *wire.ResultData) (uint64, error) {
+	if incMsg.Message.Type != wire.ResultMessageType {
+		return 0, fmt.Errorf("wrong message type %s expected %s", incMsg.Message.Type, wire.ResultMessageType)
 	}
 	msgBytes, err := incMsg.Message.MarshalSSZ()
 	if err != nil {
-		return nil, 0, err
+		return 0, err
 	}
 	// Check that incoming message signature is valid
 	if err := inst.VerifyInitiatorMessage(msgBytes, incMsg.Signature); err != nil {
-		return nil, 0, err
+		return 0, err
 	}
-	operatorID, err := spec.OperatorIDByPubKey(resData.Operators, s.PubKeyBytes)
-	if err != nil {
-		return nil, 0, err
-	}
-	return inst, operatorID, nil
+	return spec.OperatorIDByPubKey(resData.Operators, s.PubKeyBytes)
 }
 
 // verifyResult checks a result message against the ceremony of the instance it names and returns
@@ -194,6 +190,17 @@ func (c *ceremonyContext) verifyResult(resData *wire.ResultData, operatorID uint
 	var proofs []*wire.SignedProof
 	if err := decodeCanonicalJSON(resData.Proofs, &proofs); err != nil {
 		return nil, nil, nil, fmt.Errorf("proofs: %w", err)
+	}
+	// A null item or proof decodes to nil; refuse it before any check reads it.
+	for i, item := range ks.Shares {
+		if item == nil {
+			return nil, nil, nil, fmt.Errorf("keyshares: item %d is null", i)
+		}
+	}
+	for i, p := range proofs {
+		if p == nil || p.Proof == nil {
+			return nil, nil, nil, fmt.Errorf("proofs: proof %d is null", i)
+		}
 	}
 	if ks.Version != wire.KeysharesVersionV200 {
 		return nil, nil, nil, fmt.Errorf("keyshares file version %q; this operator stores only %q", ks.Version, wire.KeysharesVersionV200)
