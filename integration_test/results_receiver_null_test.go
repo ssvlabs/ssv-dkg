@@ -76,36 +76,45 @@ func TestResultsReceiverRefusesNullEntries(t *testing.T) {
 	cases := []struct {
 		name string
 		edit func(t *testing.T, rd *wire.ResultData)
+		// preExisting marks the null operator: the base fails on it in the JSON decode of the file,
+		// as this version does; only the refusal and that nothing is stored are required.
+		preExisting bool
 	}{
 		{"keyshares_item", func(t *testing.T, rd *wire.ResultData) {
 			ks := &wire.KeySharesCLI{}
 			require.NoError(t, json.Unmarshal(rd.KeysharesData, ks))
 			ks.Shares[0] = nil
 			rd.KeysharesData = mustJSON(t, ks)
-		}},
+		}, false},
 		{"keyshares_data", func(t *testing.T, rd *wire.ResultData) {
 			rd.KeysharesData = nullFirstObject(t, rd.KeysharesData, `"data":`)
-		}},
+		}, false},
 		{"keyshares_payload", func(t *testing.T, rd *wire.ResultData) {
 			rd.KeysharesData = nullFirstObject(t, rd.KeysharesData, `"payload":`)
-		}},
+		}, false},
 		{"keyshares_operator", func(t *testing.T, rd *wire.ResultData) {
 			rd.KeysharesData = nullFirstObject(t, rd.KeysharesData, `"operators":[`)
-		}},
+		}, true},
 		{"proof", func(t *testing.T, rd *wire.ResultData) {
 			var proofs []*wire.SignedProof
 			require.NoError(t, json.Unmarshal(rd.Proofs, &proofs))
 			proofs[1] = nil
 			rd.Proofs = mustJSON(t, proofs)
-		}},
+		}, false},
 		{"inner_proof", func(t *testing.T, rd *wire.ResultData) {
 			rd.Proofs = nullFirstObject(t, rd.Proofs, `[{"proof":`)
-		}},
-		{"deposit_data", func(t *testing.T, rd *wire.ResultData) { rd.DepositData = []byte("null") }},
+		}, false},
+		{"deposit_data", func(t *testing.T, rd *wire.ResultData) { rd.DepositData = []byte("null") }, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			body := edited(c.edit)
+			if c.preExisting {
+				before := snapshotDir(t, srv.Srv.OutputPath)
+				require.Error(t, send(t, body), "the result is refused")
+				require.Equal(t, before, snapshotDir(t, srv.Srv.OutputPath), "nothing stored")
+				return
+			}
 			st := &wire.SignedTransport{}
 			require.NoError(t, st.UnmarshalSSZ(body))
 			// the operator's own error, with nothing stored
