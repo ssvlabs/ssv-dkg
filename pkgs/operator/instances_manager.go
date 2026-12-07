@@ -167,6 +167,11 @@ var ErrVersionMismatch = errors.New("wrong version")
 // this operator's Ethereum node serves.
 var ErrNodeChainMismatch = errors.New("message chain ID differs from the node's chain ID")
 
+// ErrBatchMixesDeployments reports that the messages of one resign or reshare batch name
+// different deployments. A batch is authorised by one owner signature for one deployment, so it
+// is refused whole.
+var ErrBatchMixesDeployments = errors.New("batch messages name more than one deployment")
+
 // nodeChainTimeout bounds the chain ID query to the operator's Ethereum node.
 const nodeChainTimeout = 10 * time.Second
 
@@ -190,16 +195,25 @@ func messageNetwork(message interface{}) (crypto.Network, error) {
 	}
 }
 
-// checkBatchNetworks requires every message of a batch to name an enabled network and the chain
-// this operator's node serves. The node is queried only after every message names an enabled
-// network.
+// checkBatchNetworks requires every message of a batch to name the same enabled network and the
+// chain this operator's node serves. The node is queried only after every message names that
+// one enabled network.
 func (s *Switch) checkBatchNetworks(operationType string, messages []interface{}) error {
-	chains := make([]uint64, 0, len(messages))
+	networks := make([]crypto.Network, 0, len(messages))
 	for i, m := range messages {
 		n, err := messageNetwork(m)
 		if err != nil {
 			return fmt.Errorf("%s: message %d: %w", operationType, i, err)
 		}
+		networks = append(networks, n)
+	}
+	for i, n := range networks {
+		if n.ForkVersion() != networks[0].ForkVersion() || n.ChainID != networks[0].ChainID || n.ContractAddress != networks[0].ContractAddress {
+			return fmt.Errorf("%s: message %d names %s, message 0 names %s: %w", operationType, i, n.Name, networks[0].Name, ErrBatchMixesDeployments)
+		}
+	}
+	chains := make([]uint64, 0, len(networks))
+	for _, n := range networks {
 		chains = append(chains, n.ChainID)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), nodeChainTimeout)

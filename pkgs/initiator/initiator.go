@@ -952,6 +952,10 @@ func (c *Initiator) ConstructResignMessage(operatorIDs []uint64, validatorPub []
 	}, nil
 }
 
+// operatorVersionMismatch is the text an operator reports, unmasked, when the initiator runs
+// another version than it does.
+const operatorVersionMismatch = "wrong version"
+
 func checkThreshold(responses map[uint64][]byte, errs map[uint64]error, oldOperators, newOperators []*spec.Operator, threshold int) error {
 	allOps, err := utils.JoinSets(oldOperators, newOperators)
 	if err != nil {
@@ -959,6 +963,17 @@ func checkThreshold(responses map[uint64][]byte, errs map[uint64]error, oldOpera
 	}
 	if len(responses)+len(errs) != len(allOps) {
 		return fmt.Errorf("not enough replies from operators: exp %d, got %d", len(allOps), len(responses)+len(errs))
+	}
+	// every operator taking part, including one that is only in the old committee, must run
+	// the initiator's version
+	var versionErr error
+	for _, op := range allOps {
+		if err, ok := errs[op.ID]; ok && strings.Contains(err.Error(), operatorVersionMismatch) {
+			versionErr = errors.Join(versionErr, fmt.Errorf("error: %w", err))
+		}
+	}
+	if versionErr != nil {
+		return fmt.Errorf("some operators run another version, cant continue: %w", versionErr)
 	}
 	// all newly introduced operators should reply
 	var finalErr error
