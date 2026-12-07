@@ -481,8 +481,8 @@ func TestIngressRefusesBatchWithOneUnsupportedMessage(t *testing.T) {
 			require.Empty(t, *e.codeAt)
 
 			require.Panics(t, func() {
-				_, _ = e.callResign(t, []*wire.ResignMessage{e.resignMessage(t, hoodiDeployment, contractOwner), e.resignMessage(t, stageDeployment, contractOwner)}, contractOwnerSig, e.version)
-			}, "control: a batch of enabled deployments reaches the operator's key")
+				_, _ = e.callResign(t, []*wire.ResignMessage{e.resignMessage(t, hoodiDeployment, contractOwner), e.resignMessage(t, hoodiDeployment, contractOwner)}, contractOwnerSig, e.version)
+			}, "control: a batch of one enabled deployment reaches the operator's key")
 		})
 		t.Run(fmt.Sprintf("reshare/bad_first_%v", badFirst), func(t *testing.T) {
 			e := newIngressEnv(t, false, nil)
@@ -498,8 +498,8 @@ func TestIngressRefusesBatchWithOneUnsupportedMessage(t *testing.T) {
 			require.Empty(t, *e.codeAt)
 
 			require.Panics(t, func() {
-				_, _ = e.callReshare(t, []*wire.ReshareMessage{e.reshareMessage(t, hoodiDeployment, contractOwner), e.reshareMessage(t, stageDeployment, contractOwner)}, contractOwnerSig, e.version)
-			}, "control: a batch of enabled deployments reaches the operator's key")
+				_, _ = e.callReshare(t, []*wire.ReshareMessage{e.reshareMessage(t, hoodiDeployment, contractOwner), e.reshareMessage(t, hoodiDeployment, contractOwner)}, contractOwnerSig, e.version)
+			}, "control: a batch of one enabled deployment reaches the operator's key")
 		})
 	}
 }
