@@ -783,14 +783,36 @@ func (c *Initiator) parseDKGResultsFromBytes(responseResult [][]byte) (dkgResult
 	sort.SliceStable(dkgResults, func(i, j int) bool {
 		return dkgResults[i].OperatorID < dkgResults[j].OperatorID
 	})
-	for i := 0; i < len(dkgResults); i++ {
-		if len(dkgResults[i].SignedProof.Proof.ValidatorPubKey) == 0 ||
-			!bytes.Equal(dkgResults[i].SignedProof.Proof.ValidatorPubKey,
-				dkgResults[0].SignedProof.Proof.ValidatorPubKey) {
-			return nil, fmt.Errorf("operator %d sent wrong validator public key: %x", dkgResults[i].OperatorID, dkgResults[i].SignedProof.Proof.ValidatorPubKey)
-		}
+	if err := sameValidatorPubKey(dkgResults); err != nil {
+		return nil, err
 	}
 	return dkgResults, nil
+}
+
+// sameValidatorPubKey requires that every result carries the same validator public key. A result
+// without a key names its operator. When the keys differ, nothing here shows which of them is
+// wrong, so the error blames no operator: it lists each key with the operators that sent it.
+func sameValidatorPubKey(dkgResults []*spec.Result) error {
+	var keys [][]byte
+	senders := map[string][]uint64{}
+	for _, res := range dkgResults {
+		pk := res.SignedProof.Proof.ValidatorPubKey
+		if len(pk) == 0 {
+			return fmt.Errorf("operator %d sent no validator public key", res.OperatorID)
+		}
+		if _, ok := senders[string(pk)]; !ok {
+			keys = append(keys, pk)
+		}
+		senders[string(pk)] = append(senders[string(pk)], res.OperatorID)
+	}
+	if len(keys) <= 1 {
+		return nil
+	}
+	groups := make([]string, 0, len(keys))
+	for _, pk := range keys {
+		groups = append(groups, fmt.Sprintf("%x from operators %v", pk, senders[string(pk)]))
+	}
+	return fmt.Errorf("operators sent different validator public keys: %s", strings.Join(groups, "; "))
 }
 
 // SendInitMsg sends initial DKG ceremony message to participating operators from initiator
