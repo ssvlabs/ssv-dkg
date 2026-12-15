@@ -404,3 +404,87 @@ func TestRepeatedResignRequestFreshEncryption(t *testing.T) {
 		})
 	}
 }
+
+// One owner-signed resign request runs twice. The two instances are for the same validator, owner,
+// nonce and committee, and each makes a valid output for that one registration; the outputs differ
+// only in the encryption of the shares, in the keyshares and in the proofs. An operator stores,
+// for an instance, only the output that carries the share it made in that instance.
+func TestResultsReceiverRefusesOtherInstanceOfSameRegistration(t *testing.T) {
+	t.Parallel()
+	rng := rand.New(rand.NewSource(outputSeed)) //nolint:gosec // fixed seed
+	for _, n := range []int{4, 7, 10, 13} {
+		n := n
+		xi := rng.Intn(n)
+		t.Run(fmt.Sprintf("n_%d", n), func(t *testing.T) {
+			t.Parallel()
+			sk := newOwnerKey(t)
+			ids := defaultOperatorIDs[:n]
+			e := newOutputEnv(t, ids, hoodiNode(), eth_crypto.PubkeyToAddress(sk.PublicKey))
+			x := ids[xi]
+			srv := e.byID[x]
+			v, err := e.runInit(t, ids, testNetwork, 1)
+			require.NoError(t, err)
+			proofs := [][]*spec.SignedProof{toSpecSignedProofs(v.proofs)}
+			msgs := e.resignMessages(t, ids, testNetwork, proofs, []uint64{2}, outputAmount)
+			clnt := e.newInitiator(t)
+			// run returns the result message the initiator sent to operator x for one resign.
+			run := func(t *testing.T) *sentResult {
+				t.Helper()
+				sends := e.sendCounts()
+				_, _, _, err := executeResign(t, clnt, msgs, sk)
+				require.NoError(t, err)
+				got := e.sendsSince(sends)[x]
+				require.Len(t, got, 1)
+				return decodeSentResult(t, x, got[0])
+			}
+			other, a := run(t), run(t)
+			require.NotEqual(t, other.data.Identifier, a.data.Identifier, "two instances")
+			require.Equal(t, other.data.DepositData, a.data.DepositData, "one registration: the same deposit data")
+			require.NotEqual(t, sharesDataOfResult(t, other.data), sharesDataOfResult(t, a.data), "fresh encryption")
+			require.NotEqual(t, other.data.Proofs, a.data.Proofs, "fresh encryption")
+
+			cases := []struct {
+				name    string
+				edit    func(rd *wire.ResultData)
+				wantErr string // text of the operator's own error
+			}{
+				{name: "whole_output", edit: func(rd *wire.ResultData) {
+					rd.DepositData, rd.KeysharesData, rd.Proofs = other.data.DepositData, other.data.KeysharesData, other.data.Proofs
+				}, wantErr: "the shares data does not carry this operator's share"},
+				{name: "keyshares", edit: func(rd *wire.ResultData) { rd.KeysharesData = other.data.KeysharesData },
+					wantErr: "proofs encrypted share doesnt match"},
+				{name: "proofs", edit: func(rd *wire.ResultData) { rd.Proofs = other.data.Proofs },
+					wantErr: "proofs encrypted share doesnt match"},
+			}
+			for _, c := range cases {
+				t.Run(c.name, func(t *testing.T) {
+					rd := cloneResultData(t, a.data)
+					c.edit(rd)
+					body := signResult(t, clnt.PrivateKey, rd)
+					st := &wire.SignedTransport{}
+					require.NoError(t, st.UnmarshalSSZ(body))
+					// the operator's own error, with nothing stored
+					scratch := t.TempDir()
+					err := srv.Srv.State.SaveResultData(st, scratch)
+					require.ErrorContains(t, err, c.wantErr)
+					require.Equal(t, map[string]string{"./": "dir"}, snapshotDir(t, scratch))
+					// what the initiator sees, with nothing stored
+					before := snapshotDir(t, srv.Srv.OutputPath)
+					_, errs := clnt.SendToAll(consts.API_RESULTS_URL, body, []*spec.Operator{{ID: x}})
+					require.Len(t, errs, 1)
+					require.ErrorContains(t, errs[x], "failed to write results")
+					require.Equal(t, before, snapshotDir(t, srv.Srv.OutputPath), "nothing stored")
+				})
+			}
+			// control: each instance still stores its own output
+			for _, r := range []*sentResult{other, a} {
+				before := snapshotDir(t, srv.Srv.OutputPath)
+				_, errs := clnt.SendToAll(consts.API_RESULTS_URL, r.body, []*spec.Operator{{ID: x}})
+				require.Empty(t, errs)
+				stored := storedKeyshares(t, srv.Srv.OutputPath)
+				require.Equal(t, string(r.data.KeysharesData)+"\n", stored[len(stored)-1].content)
+				require.Len(t, newFiles(before, snapshotDir(t, srv.Srv.OutputPath)), 5)
+			}
+		})
+	}
+}
