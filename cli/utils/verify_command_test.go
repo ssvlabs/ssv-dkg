@@ -9,10 +9,12 @@ package utils_test
 // of both, is refused. The command runs here through its cobra entry with the flags a user passes.
 
 import (
+	"bytes"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"log"
 	"os"
 	"path/filepath"
 	"sort"
@@ -115,7 +117,7 @@ func copyDir(t *testing.T, src, dst string) {
 
 // runVerify runs the verify command on dir, a directory under the current directory, with every flag
 // given.
-func runVerify(t *testing.T, dir string, validators int, owner common.Address, nonce uint64, withdraw common.Address) error {
+func runVerify(t *testing.T, dir string, validators int, owner common.Address, nonce uint64, withdraw common.Address, amount uint64) error {
 	t.Helper()
 	verify.Verify.SilenceUsage = true
 	verify.Verify.SilenceErrors = true
@@ -125,7 +127,7 @@ func runVerify(t *testing.T, dir string, validators int, owner common.Address, n
 		"--owner", owner.Hex(),
 		"--nonce", fmt.Sprintf("%d", nonce),
 		"--withdrawAddress", withdraw.Hex(),
-		"--amount", "32000000000",
+		"--amount", fmt.Sprintf("%d", amount),
 	})
 	return verify.Verify.Execute()
 }
@@ -137,6 +139,7 @@ type verifyCase struct {
 	owner      common.Address
 	nonce      uint64
 	withdraw   common.Address
+	amount     uint64   // the deposit amount of the directory in Gwei; 0: 32 ETH
 	wantErr    []string // nil: the directory is valid; otherwise text the error contains
 }
 
@@ -250,8 +253,11 @@ func TestVerifyCommand(t *testing.T) {
 			require.NoError(t, wire.LoadJSONFile(filepath.Join(subDirs(t, src)[0], "keyshares.json"), ks))
 			require.Equal(t, "v1.2.0", ks.Version)
 			owner := common.HexToAddress(ks.Shares[0].ShareData.OwnerAddress)
+			var deposits []*wire.DepositDataCLI
+			require.NoError(t, wire.LoadJSONFile(filepath.Join(subDirs(t, src)[0], "deposit_data.json"), &deposits))
+			require.Len(t, deposits, 1)
 			cases = append(cases, verifyCase{name: fmt.Sprintf("v1.2.0/%s_operators/%d_validators", n, count), prepare: fromFixture(src),
-				validators: count, owner: owner, nonce: 1, withdraw: bulkWithdraw})
+				validators: count, owner: owner, nonce: 1, withdraw: bulkWithdraw, amount: deposits[0].Amount})
 		}
 	}
 
@@ -260,7 +266,11 @@ func TestVerifyCommand(t *testing.T) {
 			work := t.TempDir()
 			c.prepare(t, filepath.Join(work, "ceremony"))
 			t.Chdir(work)
-			err := runVerify(t, "ceremony", c.validators, c.owner, c.nonce, c.withdraw)
+			amount := c.amount
+			if amount == 0 {
+				amount = 32000000000
+			}
+			err := runVerify(t, "ceremony", c.validators, c.owner, c.nonce, c.withdraw, amount)
 			if c.wantErr == nil {
 				require.NoError(t, err)
 				return
@@ -325,4 +335,131 @@ func TestWriteResultsSharePoP(t *testing.T) {
 			require.Empty(t, entries, "nothing is written for a refused validator")
 		})
 	}
+}
+
+// runVerifyLogged runs the verify command like runVerify, with --amount only when amount is given,
+// and returns what the command logged.
+func runVerifyLogged(t *testing.T, dir string, validators int, owner common.Address, nonce uint64, withdraw common.Address, amount *uint64) (string, error) {
+	t.Helper()
+	var logged bytes.Buffer
+	log.SetOutput(&logged)
+	defer log.SetOutput(os.Stderr)
+	verify.Verify.SilenceUsage = true
+	verify.Verify.SilenceErrors = true
+	args := []string{
+		"--ceremonyDir", dir,
+		"--validators", fmt.Sprintf("%d", validators),
+		"--owner", owner.Hex(),
+		"--nonce", fmt.Sprintf("%d", nonce),
+		"--withdrawAddress", withdraw.Hex(),
+	}
+	// The command is one value for the whole test binary, so the flag forgets an earlier run.
+	verify.Verify.PersistentFlags().Lookup("amount").Changed = false
+	if amount != nil {
+		args = append(args, "--amount", fmt.Sprintf("%d", *amount))
+	}
+	verify.Verify.SetArgs(args)
+	err := verify.Verify.Execute()
+	return logged.String(), err
+}
+
+// The verify command says which deployment a valid v2.0.0 directory is for and warns for a legacy
+// directory, which names none. It checks the deposit amount when --amount is given, and the two
+// deposit roots always.
+func TestVerifyCommandReport(t *testing.T) {
+	single := sharePoPCeremonies(t, 4, "hoodi", vcOwner, vcNonce, 1)
+	bulk := sharePoPCeremonies(t, 7, "hoodi-stage", vcOwner, vcNonce, 3)
+	hoodi, err := crypto.ResolveNetwork("hoodi")
+	require.NoError(t, err)
+	stage, err := crypto.ResolveNetwork("hoodi-stage")
+	require.NoError(t, err)
+	fixtureOwner := common.HexToAddress("0x5cc0dde14e7256340cc820415a6022a7d1c93a35")
+	fixtureWithdraw := common.HexToAddress("0x5cC0DdE14E7256340CC820415a6022a7d1c93A35")
+	amount := func(v uint64) *uint64 { return &v }
+	const valid = "Ceremony is valid."
+
+	t.Run("deployment", func(t *testing.T) {
+		for _, c := range []struct {
+			name       string
+			out        *ceremonyOutput
+			validators int
+			network    crypto.Network
+		}{
+			{name: "hoodi", out: single, validators: 1, network: hoodi},
+			{name: "hoodi-stage_bulk", out: bulk, validators: 3, network: stage},
+		} {
+			t.Run(c.name, func(t *testing.T) {
+				t.Chdir(t.TempDir())
+				writeCeremony(t, "ceremony", c.out)
+				logged, err := runVerifyLogged(t, "ceremony", c.validators, vcOwner, vcNonce, c.out.Withdraw, nil)
+				require.NoError(t, err)
+				require.Contains(t, logged, valid)
+				require.Contains(t, logged, fmt.Sprintf("Keyshares version v2.0.0 for network %s: chain ID %d, SSV contract %s.",
+					c.network.Name, c.network.ChainID, c.network.ContractAddress.Hex()))
+				require.NotContains(t, logged, "Warning")
+			})
+		}
+		require.NotEqual(t, hoodi.ContractAddress, stage.ContractAddress)
+	})
+
+	t.Run("legacy_warning", func(t *testing.T) {
+		for _, c := range []struct {
+			name       string
+			validators int
+		}{{name: "results--valid-1", validators: 1}, {name: "results--valid-3", validators: 3}} {
+			t.Run(c.name, func(t *testing.T) {
+				src, err := filepath.Abs(filepath.Join("../../pkgs/validator/testdata", c.name))
+				require.NoError(t, err)
+				t.Chdir(t.TempDir())
+				copyDir(t, src, "ceremony")
+				logged, err := runVerifyLogged(t, "ceremony", c.validators, fixtureOwner, 2731, fixtureWithdraw, nil)
+				require.NoError(t, err)
+				require.Contains(t, logged, valid)
+				require.Contains(t, logged, "Warning: keyshares version v1.1.0 has the layout from before the SSV Glamsterdam fork and names no network.")
+				require.NotContains(t, logged, "for network")
+			})
+		}
+	})
+
+	t.Run("amount", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+		writeCeremony(t, "ceremony", bulk)
+		run := func(a *uint64) (string, error) {
+			return runVerifyLogged(t, "ceremony", 3, vcOwner, vcNonce, bulk.Withdraw, a)
+		}
+		logged, err := run(amount(32000000000))
+		require.NoError(t, err)
+		require.Contains(t, logged, valid)
+		logged, err = run(amount(64000000000))
+		require.ErrorContains(t, err, "deposit data of validator 0 has amount 32000000000, expected 64000000000")
+		require.NotContains(t, logged, valid)
+		// without the option the amount is not checked, as before
+		logged, err = run(nil)
+		require.NoError(t, err)
+		require.Contains(t, logged, valid)
+	})
+
+	t.Run("deposit_roots", func(t *testing.T) {
+		for _, c := range []struct{ field, wantErr string }{
+			{field: "deposit_message_root", wantErr: "deposit message root"},
+			{field: "deposit_data_root", wantErr: "deposit data root"},
+		} {
+			t.Run(c.field, func(t *testing.T) {
+				t.Chdir(t.TempDir())
+				writeCeremony(t, "ceremony", single)
+				path := filepath.Join(subDirs(t, "ceremony")[0], "deposit_data.json")
+				logged, err := runVerifyLogged(t, "ceremony", 1, vcOwner, vcNonce, single.Withdraw, nil)
+				require.NoError(t, err, "control")
+				require.Contains(t, logged, valid)
+				rewriteJSON(t, path, func(v any) {
+					item := v.([]any)[0].(map[string]any)
+					require.Len(t, item[c.field], 64)
+					item[c.field] = strings.Repeat("ab", 32)
+				})
+				logged, err = runVerifyLogged(t, "ceremony", 1, vcOwner, vcNonce, single.Withdraw, nil)
+				require.ErrorContains(t, err, c.wantErr)
+				require.NotContains(t, logged, valid)
+			})
+		}
+	})
 }

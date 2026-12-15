@@ -80,7 +80,7 @@ func verifyDir(t *testing.T, out *ceremonyOutput, edit func(t *testing.T, dir st
 	}
 	dirErr = validator.ValidateResultsDir(dir, len(out.Validators), out.Owner, out.Nonce, out.Withdraw)
 	t.Chdir(work)
-	cliErr = runVerify(t, "ceremony", len(out.Validators), out.Owner, out.Nonce, out.Withdraw)
+	cliErr = runVerify(t, "ceremony", len(out.Validators), out.Owner, out.Nonce, out.Withdraw, 32000000000)
 	return dirErr, cliErr
 }
 

@@ -1,6 +1,7 @@
 package crypto
 
 import (
+	"bytes"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -175,6 +176,34 @@ func verifyDepositRoots(d *wire.DepositDataCLI) error {
 	err = spec_crypto.VerifyDepositData(network, depositData)
 	if err != nil {
 		return fmt.Errorf("failed to verify deposit data: %w", err)
+	}
+	// The two roots are not signed, so they are compared with the roots of the signed fields.
+	depositMsg := &phase0.DepositMessage{
+		PublicKey:             depositData.PublicKey,
+		WithdrawalCredentials: depositData.WithdrawalCredentials,
+		Amount:                depositData.Amount,
+	}
+	wantMsgRoot, err := depositMsg.HashTreeRoot()
+	if err != nil {
+		return fmt.Errorf("failed to compute deposit message root: %w", err)
+	}
+	wantDataRoot, err := depositData.HashTreeRoot()
+	if err != nil {
+		return fmt.Errorf("failed to compute deposit data root: %w", err)
+	}
+	msgRoot, err := hex.DecodeString(d.DepositMessageRoot)
+	if err != nil {
+		return fmt.Errorf("failed to decode deposit message root: %w", err)
+	}
+	dataRoot, err := hex.DecodeString(d.DepositDataRoot)
+	if err != nil {
+		return fmt.Errorf("failed to decode deposit data root: %w", err)
+	}
+	if !bytes.Equal(msgRoot, wantMsgRoot[:]) {
+		return fmt.Errorf("deposit message root %x is not the root of the deposit message %x", msgRoot, wantMsgRoot)
+	}
+	if !bytes.Equal(dataRoot, wantDataRoot[:]) {
+		return fmt.Errorf("deposit data root %x is not the root of the deposit data %x", dataRoot, wantDataRoot)
 	}
 	return nil
 }
