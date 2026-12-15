@@ -29,12 +29,12 @@ import (
 var (
 	exHoodiFork      = [4]byte{0x10, 0x00, 0x09, 0x10}
 	exHoodiChain     = uint64(560048)
-	exHoodiContract  = [20]byte(common.HexToAddress("0x58410Bef803ECd7E63B23664C586A6DB72DAf59c"))
-	exStageContract  = [20]byte(common.HexToAddress("0xc07B3E9671f884FDa67E1e7D43d952E0e1369fd8"))
+	exHoodiContract  = [20]byte(common.HexToAddress("0x80b1D93D1b27d0C2f6Bf11F8A29337537De575d2"))
+	exStageContract  = [20]byte(common.HexToAddress("0xA1563c18f5d95E82c5BA0512416722EA8243Ae27"))
 	exPrintedOwner   = common.HexToAddress("0x9732188A963470668C5c2DA5F889F44394a2Ad95")
 	exAmount         = uint64(32000000000)
 	domainTestsSeed  = int64(65537)
-	exResignExample  = "98c17341aa2f38da6895429bf1cd5b15bcdc9d621fb66632de81062b33b18d4f38941218d01d50580bde0329c7b30f0e" + "10000910" + "78000000" + "9732188a963470668c5c2da5f889f44394a2ad95" + "0100000000000000" + "0040597307000000" + "b08b080000000000" + "58410bef803ecd7e63b23664c586a6db72daf59c" + "0100000000000000000000009732188a963470668c5c2da5f889f44394a2ad95"
+	exResignExample  = "98c17341aa2f38da6895429bf1cd5b15bcdc9d621fb66632de81062b33b18d4f38941218d01d50580bde0329c7b30f0e" + "10000910" + "78000000" + "9732188a963470668c5c2da5f889f44394a2ad95" + "0100000000000000" + "0040597307000000" + "b08b080000000000" + "80b1d93d1b27d0c2f6bf11f8a29337537de575d2" + "0100000000000000000000009732188a963470668c5c2da5f889f44394a2ad95"
 	exFixtureProofs4 = []spec.SignedProof{fixtures.TestOperator1Proof4Operators, fixtures.TestOperator2Proof4Operators, fixtures.TestOperator3Proof4Operators, fixtures.TestOperator4Proof4Operators}
 	exFixtureProofs7 = []spec.SignedProof{fixtures.TestOperator1Proof7Operators, fixtures.TestOperator2Proof7Operators, fixtures.TestOperator3Proof7Operators, fixtures.TestOperator4Proof7Operators, fixtures.TestOperator5Proof7Operators, fixtures.TestOperator6Proof7Operators, fixtures.TestOperator7Proof7Operators}
 )
@@ -116,20 +116,20 @@ func ownerHashExamples(t *testing.T) []*ownerHashExample {
 	t.Helper()
 	exs := []*ownerHashExample{
 		{name: "resign_single", resigns: []*wire.ResignMessage{exResign(t, 4, 1)},
-			printed: "f914eafbec3590dc71bf95eaa4f8030224b804d280dd05c532501ec1685b072b",
-			digest:  "358a04ebbadc4667543317075f241a5ba1daeceaecf3b622fcc847d2cc2bc757"},
+			printed: "31de07a919e1a4dfed4891ebcf570e73e991df7cdeb8c235d669b3ded8aef139",
+			digest:  "8ff346e5f43e71c31b5396c138b2213d084775876cf1144a848c0d02a101bafd"},
 		{name: "resign_bulk", resigns: []*wire.ResignMessage{exResign(t, 4, 65535), exResign(t, 7, 65536)},
-			printed: "d3d61c0c665c31a52998cff71cbc66802d391938745ba19fde4b34e4b7553a42",
-			digest:  "20c97ea196532ea7e75965b6bfd9d2212c001cea379a2a439eb323b2e92e583b"},
+			printed: "a8f8eb915ce12815c3acf527613b221a89617cfa3115ace8cb63eeabbe59f07b",
+			digest:  "a66f86bce669927337dc52d96a261c88a5c80a8d56c2a5de07cf277b52e013fd"},
 		{name: "reshare_single", reshares: []*wire.ReshareMessage{exReshare(t, 4, 1, fixtures.GenerateOperators(10)[4:8], 3)},
-			printed: "ad8d56a1f2e715363e5956cb66e27a5336352c81530a58b2077e2d0ff78efa35",
-			digest:  "78700416eb44a60196850d3801b96ae38395ce6faba5ef62ea49a21823b1f62d"},
+			printed: "d6ab4b69df2eff479d6d36a23647669a81b22cdf8cb3d226d8d187f67027c0c4",
+			digest:  "8dd36ef650b9dd7c16de72b0cf4d55b86bd0f43a87d2dad88666bde6520a5d8d"},
 		{name: "reshare_bulk", reshares: []*wire.ReshareMessage{
 			exReshare(t, 4, 65535, fixtures.GenerateOperators(10)[4:8], 3),
 			exReshare(t, 7, 65536, fixtures.GenerateOperators(13)[6:13], 5),
 		},
-			printed: "11e0fb6e489006000563794b6dfa1e871d65e63362d2aae854560b6dda7b8b60",
-			digest:  "2f8c70dfff129f770915c43d40f8c3fcce453b8875b14240c9cb0a1dc771bef4"},
+			printed: "7dba76d722a67cc2ab8a76d82b6bc06119130ee386d965a4b3f32bb7e8b66c0d",
+			digest:  "60a2f1c682acdde9e3ef0277ce27eb9e154df145d4f9b5f9ff559c6c043211c6"},
 	}
 	for _, e := range exs {
 		e := e

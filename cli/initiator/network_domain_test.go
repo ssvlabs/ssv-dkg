@@ -24,8 +24,8 @@ import (
 var (
 	hoodiChainID   = uint64(560048)
 	hoodiContracts = map[string][20]byte{
-		"hoodi":       [20]byte(common.HexToAddress("0x58410Bef803ECd7E63B23664C586A6DB72DAf59c")),
-		"hoodi-stage": [20]byte(common.HexToAddress("0xc07B3E9671f884FDa67E1e7D43d952E0e1369fd8")),
+		"hoodi":       [20]byte(common.HexToAddress("0x80b1D93D1b27d0C2f6Bf11F8A29337537De575d2")),
+		"hoodi-stage": [20]byte(common.HexToAddress("0xA1563c18f5d95E82c5BA0512416722EA8243Ae27")),
 	}
 )
 
@@ -87,8 +87,8 @@ func TestRouteOwnerHashExamples(t *testing.T) {
 	cases := []struct {
 		route, file, extra, want string
 	}{
-		{"generate-resign-msg", "resign.txt", "", "f914eafbec3590dc71bf95eaa4f8030224b804d280dd05c532501ec1685b072b"},
-		{"generate-reshare-msg", "reshare.txt", "5,6,7,8", "ad8d56a1f2e715363e5956cb66e27a5336352c81530a58b2077e2d0ff78efa35"},
+		{"generate-resign-msg", "resign.txt", "", "31de07a919e1a4dfed4891ebcf570e73e991df7cdeb8c235d669b3ded8aef139"},
+		{"generate-reshare-msg", "reshare.txt", "5,6,7,8", "d6ab4b69df2eff479d6d36a23647669a81b22cdf8cb3d226d8d187f67027c0c4"},
 	}
 	for _, tc := range cases {
 		for _, network := range []string{"hoodi", "hoodi-stage"} {

@@ -26,8 +26,8 @@ import (
 )
 
 const (
-	ksHoodiContract = "0x58410Bef803ECd7E63B23664C586A6DB72DAf59c"
-	ksStageContract = "0xc07B3E9671f884FDa67E1e7D43d952E0e1369fd8"
+	ksHoodiContract = "0x80b1D93D1b27d0C2f6Bf11F8A29337537De575d2"
+	ksStageContract = "0xA1563c18f5d95E82c5BA0512416722EA8243Ae27"
 	ksOwner         = "0x81592c3DE184A3E2c0DCB5a261BC107Bfa91f494"
 	ksValidator     = "0xb1b741af1f7f3064f13a860eafd644eba346b1852852a41fae6e229c18b04e76351be4d817788555153daa2b992acabc"
 )
@@ -203,7 +203,7 @@ func TestShareDataDomainInvalid(t *testing.T) {
 		"short":          strconv.Quote(ksHoodiContract[:41]),
 		"long":           strconv.Quote(ksHoodiContract + "00"),
 		"bytes_19":       strconv.Quote(ksHoodiContract[:40]),
-		"not_hex":        strconv.Quote("0x58410Bef803ECd7E63B23664C586A6DB72DAf59g"),
+		"not_hex":        strconv.Quote("0x80b1D93D1b27d0C2f6Bf11F8A29337537De575dg"),
 		"empty":          `""`,
 		"number":         `123`,
 		"object":         `{}`,

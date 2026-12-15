@@ -494,7 +494,7 @@ func TestDKGFailWithOperatorsMisbehave(t *testing.T) {
 			Nonce:                 0,
 			Amount:                uint64(spec_crypto.MIN_ACTIVATION_BALANCE),
 			ChainID:               560048,
-			ContractAddress:       common.HexToAddress("0x58410Bef803ECd7E63B23664C586A6DB72DAf59c"),
+			ContractAddress:       common.HexToAddress("0x80b1D93D1b27d0C2f6Bf11F8A29337537De575d2"),
 		}
 
 		exchangeMsgs, _, err := intr.SendInitMsg(id, init, ops)

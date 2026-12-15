@@ -616,7 +616,7 @@ func fixtureProofs(n int) []*spec.SignedProof {
 			res, err := spec.BuildResult(uint64(i+1), [24]byte{}, fixtures.ShareSK(fixtureShares[n][i]), //nolint:gosec // small test values
 				fixtures.OperatorSK(fixtureOperatorSKs[i]), validatorPK, fixtures.TestOwnerAddress, wc,
 				[4]byte{0x10, 0x00, 0x09, 0x10}, 0, spec_crypto.MIN_ACTIVATION_BALANCE,
-				560048, [20]byte(common.HexToAddress("0x58410Bef803ECd7E63B23664C586A6DB72DAf59c")))
+				560048, [20]byte(common.HexToAddress("0x80b1D93D1b27d0C2f6Bf11F8A29337537De575d2")))
 			if err != nil {
 				panic(err)
 			}

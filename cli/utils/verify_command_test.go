@@ -301,7 +301,7 @@ func TestWriteResultsSharePoP(t *testing.T) {
 		b, err := os.ReadFile(filepath.Join(subDirs(t, ceremonies[0])[0], "keyshares.json"))
 		require.NoError(t, err)
 		require.Contains(t, string(b), `"version":"v2.0.0"`)
-		require.Contains(t, string(b), `"chainId":560048,"contractAddress":"0x58410Bef803ECd7E63B23664C586A6DB72DAf59c"`)
+		require.Contains(t, string(b), `"chainId":560048,"contractAddress":"0x80b1D93D1b27d0C2f6Bf11F8A29337537De575d2"`)
 		require.Contains(t, string(b), v.Keyshares.Shares[0].Payload.SharesData)
 	})
 	refused := map[string]func(ks *wire.KeySharesCLI){

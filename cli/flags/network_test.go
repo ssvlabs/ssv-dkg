@@ -30,11 +30,11 @@ type wantSelection struct {
 
 var (
 	selHoodi = wantSelection{
-		name: "hoodi", chainID: 560048, contract: "0x58410Bef803ECd7E63B23664C586A6DB72DAf59c",
+		name: "hoodi", chainID: 560048, contract: "0x80b1D93D1b27d0C2f6Bf11F8A29337537De575d2",
 		beacon: "hoodi", fork: phase0.Version{0x10, 0x00, 0x09, 0x10},
 	}
 	selHoodiStage = wantSelection{
-		name: "hoodi-stage", chainID: 560048, contract: "0xc07B3E9671f884FDa67E1e7D43d952E0e1369fd8",
+		name: "hoodi-stage", chainID: 560048, contract: "0xA1563c18f5d95E82c5BA0512416722EA8243Ae27",
 		beacon: "hoodi", fork: phase0.Version{0x10, 0x00, 0x09, 0x10},
 	}
 )

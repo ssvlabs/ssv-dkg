@@ -34,7 +34,7 @@ func aggregateItem(version string, nonce uint64, chainID *uint64, contract *comm
 
 func TestGenerateAggregatesKeysharesV200(t *testing.T) {
 	hoodiChain, otherChain := uint64(560048), uint64(1)
-	hoodiContract := common.HexToAddress("0x58410Bef803ECd7E63B23664C586A6DB72DAf59c")
+	hoodiContract := common.HexToAddress("0x80b1D93D1b27d0C2f6Bf11F8A29337537De575d2")
 	otherContract := common.HexToAddress("0xDD9BC35aE942eF0cFa76930954a156B3fF30a4E1")
 	v2 := func(nonce uint64) *wire.KeySharesCLI {
 		return aggregateItem(wire.KeysharesVersionV200, nonce, &hoodiChain, &hoodiContract)

@@ -568,7 +568,7 @@ func TestValidateResultsDirSharePoP(t *testing.T) {
 		}, isErr(crypto.ErrKeysharesDomainMissing)},
 		{"bulk/aggregate_item_other_deployment", bulk, func(t *testing.T, dir string) {
 			editJSON(t, filepath.Join(dir, "keyshares.json"), func(v any) any {
-				itemData(v, k)["contractAddress"] = "0x58410Bef803ECd7E63B23664C586A6DB72DAf59c"
+				itemData(v, k)["contractAddress"] = "0x80b1D93D1b27d0C2f6Bf11F8A29337537De575d2"
 				return v
 			})
 		}, hasText("does not match aggregated")},

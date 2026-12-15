@@ -23,8 +23,8 @@ var (
 	msgHoleskyFork      = [4]byte{0x01, 0x01, 0x70, 0x00}
 	msgSepoliaFork      = [4]byte{0x90, 0x00, 0x00, 0x69}
 	msgHoodiChain       = uint64(560048)
-	msgHoodiContract    = [20]byte(common.HexToAddress("0x58410Bef803ECd7E63B23664C586A6DB72DAf59c"))
-	msgStageContract    = [20]byte(common.HexToAddress("0xc07B3E9671f884FDa67E1e7D43d952E0e1369fd8"))
+	msgHoodiContract    = [20]byte(common.HexToAddress("0x80b1D93D1b27d0C2f6Bf11F8A29337537De575d2"))
+	msgStageContract    = [20]byte(common.HexToAddress("0xA1563c18f5d95E82c5BA0512416722EA8243Ae27"))
 	msgMainnetContract  = [20]byte(common.HexToAddress("0xDD9BC35aE942eF0cFa76930954a156B3fF30a4E1"))
 	msgDevnetContract   = [20]byte(common.HexToAddress("0x6A8f9D8bC1D1c9c0aD4b5d1C4e6F2a3B9c8D7e6F"))
 	msgNetworkTestsSeed = int64(65537)

@@ -553,7 +553,7 @@ The signed messages now name the network the validator is registered on. Two fie
 - `ChainID`: `uint64`, little-endian like every SSZ integer;
 - `ContractAddress`: `Vector[byte, 20]`, the address of the SSV network contract.
 
-Both come from the network selected with `--network`: chain ID 560048 for `hoodi` and `hoodi-stage`, contract `0x58410Bef803ECd7E63B23664C586A6DB72DAf59c` for `hoodi` and `0xc07B3E9671f884FDa67E1e7D43d952E0e1369fd8` for `hoodi-stage`. They cannot be set separately. Every older field keeps its position and type, and `ResignMessage`, `ReshareMessage`, `Proof` and `SignedProof` are unchanged.
+Both come from the network selected with `--network`: chain ID 560048 for `hoodi` and `hoodi-stage`, contract `0x80b1D93D1b27d0C2f6Bf11F8A29337537De575d2` for `hoodi` and `0xA1563c18f5d95E82c5BA0512416722EA8243Ae27` for `hoodi-stage`. They cannot be set separately. Every older field keeps its position and type, and `ResignMessage`, `ReshareMessage`, `Proof` and `SignedProof` are unchanged.
 
 The hash is computed as before: build one `ResignMessage` or `ReshareMessage` per validator, in the order of the validators in the proofs file, with the owner nonce increasing by one per validator; concatenate their SSZ encodings with no separator; take `keccak256`. Only the two added fields change the bytes. A hash or signature made with v3.1.1 is therefore not valid for this version, and one made for `hoodi` is not valid for `hoodi-stage`.
 
@@ -610,7 +610,7 @@ ssv-dkg generate-resign-msg \
           --outputPath ./output
 ```
 
-`./output/resign.txt` then holds `f914eafbec3590dc71bf95eaa4f8030224b804d280dd05c532501ec1685b072b`.
+`./output/resign.txt` then holds `31de07a919e1a4dfed4891ebcf570e73e991df7cdeb8c235d669b3ded8aef139`.
 
 ```sh
 ssv-dkg generate-reshare-msg \
@@ -626,7 +626,7 @@ ssv-dkg generate-reshare-msg \
           --outputPath ./output
 ```
 
-`./output/reshare.txt` then holds `ad8d56a1f2e715363e5956cb66e27a5336352c81530a58b2077e2d0ff78efa35`.
+`./output/reshare.txt` then holds `d6ab4b69df2eff479d6d36a23647669a81b22cdf8cb3d226d8d187f67027c0c4`.
 
 With `--network hoodi-stage` the same inputs give different hashes.
 

@@ -45,7 +45,7 @@ var (
 var (
 	testFork     = [4]byte{0x10, 0x00, 0x09, 0x10}
 	testChainID  = uint64(560048)
-	testContract = [20]byte(common.HexToAddress("0x58410Bef803ECd7E63B23664C586A6DB72DAf59c"))
+	testContract = [20]byte(common.HexToAddress("0x80b1D93D1b27d0C2f6Bf11F8A29337537De575d2"))
 )
 
 func TestRateLimit(t *testing.T) {
