@@ -34,8 +34,29 @@ var Verify = &cobra.Command{
 		if err != nil {
 			return fmt.Errorf("failed to validate ceremony directory: %w", err)
 		}
+		summary, err := validator.SummarizeResultsDir(flags.CeremonyDir)
+		if err != nil {
+			return fmt.Errorf("failed to validate ceremony directory: %w", err)
+		}
+		// The amount is checked only when it is given, so a directory with another amount still
+		// verifies without the option, as before.
+		if cmd.PersistentFlags().Changed("amount") {
+			for i, amount := range summary.Amounts {
+				if amount != flags.Amount {
+					return fmt.Errorf("failed to validate ceremony directory: deposit data of validator %d has amount %d, expected %d", i, amount, flags.Amount)
+				}
+			}
+		}
 
 		log.Printf("Ceremony is valid.")
+		if summary.Network != nil {
+			log.Printf("Keyshares version %s for network %s: chain ID %d, SSV contract %s.",
+				summary.KeysharesVersion, summary.Network.Name, summary.Network.ChainID, summary.Network.ContractAddress.Hex())
+		} else {
+			log.Printf("Warning: keyshares version %s has the layout from before the SSV Glamsterdam fork and names no network. "+
+				"SSV nodes reject its registration once the fork is active; to register the validator after the fork, run a resign ceremony with this version.",
+				summary.KeysharesVersion)
+		}
 
 		tbl := table.New(os.Stdout)
 		tbl.SetHeaders("Directory", "Withdrawal Address", "Nonce", "Owner Address", "Validators")

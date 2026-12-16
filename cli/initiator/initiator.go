@@ -8,7 +8,6 @@ import (
 
 	"github.com/sourcegraph/conc/pool"
 	"github.com/spf13/cobra"
-	e2m_core "github.com/ssvlabs/eth2-key-manager/core"
 	"go.uber.org/zap"
 
 	spec "github.com/ssvlabs/dkg-spec"
@@ -63,10 +62,8 @@ var StartDKG = &cobra.Command{
 		if err != nil {
 			logger.Fatal("😥 Failed to load operators: ", zap.Error(err))
 		}
-		ethNetwork, err := e2m_core.NetworkFromString(flags.Network)
-		if err != nil {
-			logger.Fatal("😥 Cant recognize eth network", zap.Error(err))
-		}
+		// Resolved from the network flag through the network table when the flags were bound.
+		network := flags.SelectedNetwork
 		// start the ceremony
 		ctx := context.Background()
 		pool := pool.NewWithResults[*Result]().WithContext(ctx).WithFirstError().WithMaxGoroutines(maxConcurrency)
@@ -82,7 +79,7 @@ var StartDKG = &cobra.Command{
 				id := spec.NewID()
 				nonce := flags.Nonce + uint64(i)
 				// Perform the ceremony.
-				depositData, keyShares, proofs, err := dkgInitiator.StartDKG(id, flags.WithdrawalCredentials(), operatorIDs, ethNetwork, flags.OwnerAddress, nonce, flags.Amount)
+				depositData, keyShares, proofs, err := dkgInitiator.StartDKG(id, flags.WithdrawalCredentials(), operatorIDs, network, flags.OwnerAddress, nonce, flags.Amount)
 				if err != nil {
 					return nil, err
 				}

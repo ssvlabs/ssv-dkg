@@ -101,6 +101,19 @@ func WriteResults(
 	if len(depositDataArr) != expectedValidatorCount {
 		return fmt.Errorf("expectedValidatorCount is not equal to the length of given results")
 	}
+	// This version writes only v2.0.0 output: a legacy file, or a batch that mixes versions, is
+	// refused before anything is created.
+	for i, ks := range keySharesArr {
+		if ks == nil {
+			return fmt.Errorf("keyshares file of validator %d is missing", i)
+		}
+		if ks.Version != wire.KeysharesVersionV200 {
+			return fmt.Errorf("keyshares file of validator %d has version %q; this version writes only %q", i, ks.Version, wire.KeysharesVersionV200)
+		}
+		if len(ks.Shares) != 1 {
+			return fmt.Errorf("keyshares file of validator %d holds %d items, want 1", i, len(ks.Shares))
+		}
+	}
 
 	// order the keyshares by nonce
 	sort.SliceStable(keySharesArr, func(i, j int) bool {

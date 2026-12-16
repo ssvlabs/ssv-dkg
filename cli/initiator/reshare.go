@@ -6,7 +6,6 @@ import (
 	"os"
 
 	"github.com/spf13/cobra"
-	e2m_core "github.com/ssvlabs/eth2-key-manager/core"
 	"go.uber.org/zap"
 
 	spec "github.com/ssvlabs/dkg-spec"
@@ -72,10 +71,8 @@ var GenerateReshareMsg = &cobra.Command{
 				logger.Fatal("😥 Failed to read proofs string:", zap.Error(err))
 			}
 		}
-		ethNetwork, err := e2m_core.NetworkFromString(flags.Network)
-		if err != nil {
-			logger.Fatal("😥 Cant recognize eth network", zap.Error(err))
-		}
+		// Resolved from the network flag through the network table when the flags were bound.
+		network := flags.SelectedNetwork
 		rMsgs := []*wire.ReshareMessage{}
 		for i := 0; i < len(signedProofs); i++ {
 			nonce := flags.Nonce + uint64(i)
@@ -84,7 +81,7 @@ var GenerateReshareMsg = &cobra.Command{
 				oldOperatorIDs,
 				newOperatorIDs,
 				signedProofs[i][0].Proof.ValidatorPubKey,
-				ethNetwork,
+				network,
 				flags.WithdrawalCredentials(),
 				flags.OwnerAddress,
 				nonce,
@@ -174,10 +171,8 @@ var StartReshare = &cobra.Command{
 				logger.Fatal("😥 Failed to read proofs string:", zap.Error(err))
 			}
 		}
-		ethNetwork, err := e2m_core.NetworkFromString(flags.Network)
-		if err != nil {
-			logger.Fatal("😥 Cant recognize eth network", zap.Error(err))
-		}
+		// Resolved from the network flag through the network table when the flags were bound.
+		network := flags.SelectedNetwork
 		signatures, err := cli_utils.SignaturesStringToBytes(flags.Signatures)
 		if err != nil {
 			logger.Fatal("😥 Failed to load signatures: ", zap.Error(err))
@@ -190,7 +185,7 @@ var StartReshare = &cobra.Command{
 				oldOperatorIDs,
 				newOperatorIDs,
 				signedProofs[i][0].Proof.ValidatorPubKey,
-				ethNetwork,
+				network,
 				flags.WithdrawalCredentials(),
 				flags.OwnerAddress,
 				nonce,

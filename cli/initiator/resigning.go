@@ -6,7 +6,6 @@ import (
 	"os"
 
 	"github.com/spf13/cobra"
-	e2m_core "github.com/ssvlabs/eth2-key-manager/core"
 	"go.uber.org/zap"
 
 	spec "github.com/ssvlabs/dkg-spec"
@@ -50,10 +49,8 @@ var GenerateResignMsg = &cobra.Command{
 		if err != nil {
 			logger.Fatal("😥 Failed to load participants: ", zap.Error(err))
 		}
-		ethNetwork, err := e2m_core.NetworkFromString(flags.Network)
-		if err != nil {
-			logger.Fatal("😥 Cant recognize eth network", zap.Error(err))
-		}
+		// Resolved from the network flag through the network table when the flags were bound.
+		network := flags.SelectedNetwork
 		var signedProofs [][]*spec.SignedProof
 		if flags.ProofsFilePath != "" {
 			signedProofs, err = wire.LoadProofs(flags.ProofsFilePath)
@@ -79,7 +76,7 @@ var GenerateResignMsg = &cobra.Command{
 			rMsg, err := dkgInitiator.ConstructResignMessage(
 				operatorIDs,
 				signedProofs[i][0].Proof.ValidatorPubKey,
-				ethNetwork,
+				network,
 				flags.WithdrawalCredentials(),
 				flags.OwnerAddress,
 				nonce,
@@ -144,10 +141,8 @@ var StartResigning = &cobra.Command{
 		if err != nil {
 			logger.Fatal("😥 Failed to load operator IDs: ", zap.Error(err))
 		}
-		ethNetwork, err := e2m_core.NetworkFromString(flags.Network)
-		if err != nil {
-			logger.Fatal("😥 Cant recognize eth network", zap.Error(err))
-		}
+		// Resolved from the network flag through the network table when the flags were bound.
+		network := flags.SelectedNetwork
 		var signedProofs [][]*spec.SignedProof
 		if flags.ProofsFilePath != "" {
 			signedProofs, err = wire.LoadProofs(flags.ProofsFilePath)
@@ -179,7 +174,7 @@ var StartResigning = &cobra.Command{
 			rMsg, err := dkgInitiator.ConstructResignMessage(
 				operatorIDs,
 				signedProofs[i][0].Proof.ValidatorPubKey,
-				ethNetwork,
+				network,
 				flags.WithdrawalCredentials(),
 				flags.OwnerAddress,
 				nonce, flags.Amount,

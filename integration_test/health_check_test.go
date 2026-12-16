@@ -22,6 +22,7 @@ import (
 func TestHealthCheck(t *testing.T) {
 	t.Parallel()
 	stubClient := &stubs.Client{
+		ChainIDValue: testChainID,
 		CallContractF: func(call ethereum.CallMsg) ([]byte, error) {
 			return nil, nil
 		},

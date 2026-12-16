@@ -161,9 +161,8 @@ func BindInitFlags(cmd *cobra.Command) error {
 	if err != nil {
 		return fmt.Errorf("😥 Failed to parse withdraw address: %w", err)
 	}
-	Network = viper.GetString("network")
-	if Network == "" {
-		return fmt.Errorf("😥 Failed to get fork version flag value")
+	if err := bindNetwork(); err != nil {
+		return err
 	}
 	Validators = viper.GetUint("validators")
 	if Validators > 100 || Validators == 0 {
@@ -237,9 +236,10 @@ func AmountFlag(c *cobra.Command) {
 	AddPersistentIntFlag(c, amount, uint64(spec_crypto.MIN_ACTIVATION_BALANCE), "Amount in Gwei", false)
 }
 
-// NetworkFlag  adds the fork version of the network flag to the command
+// NetworkFlag adds the network flag to the command. The default stays mainnet, which this version
+// refuses with guidance to use v3.1.1.
 func NetworkFlag(c *cobra.Command) {
-	AddPersistentStringFlag(c, network, "mainnet", "Network name: mainnet, prater, sepolia, holesky, hoodi", false)
+	AddPersistentStringFlag(c, network, "mainnet", networkUsage(), false)
 }
 
 // ClientCACertPathFlag sets path to client CA certificates. For Ubuntu use `sudo apt install ca-certificates`

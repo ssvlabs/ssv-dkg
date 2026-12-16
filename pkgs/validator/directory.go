@@ -9,11 +9,13 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/ethereum/go-ethereum/common"
 
+	"github.com/ssvlabs/ssv-dkg/pkgs/crypto"
 	"github.com/ssvlabs/ssv-dkg/pkgs/wire"
 )
 
@@ -51,6 +53,20 @@ func ValidateResultsDir(dir string, validatorCount int, ownerAddress common.Addr
 		return fmt.Errorf("inconsistent number of entries in aggregated deposit-data, keyshares and proofs")
 	}
 
+	// Every keyshares file has a known version, and a validator's file has the layout of the
+	// aggregated one (v1.1.0 and v1.2.0 are one layout).
+	var aggregatedLayout wire.SharesDataLayout
+	if validatorCount > 1 {
+		if aggregatedLayout, err = wire.KeysharesVersionLayout(results.AggregatedKeyShares.Version); err != nil {
+			return fmt.Errorf("aggregated keyshares: %w", err)
+		}
+	}
+	// The validators of a v2.0.0 directory are taken in the order of the owner nonces their
+	// directory names carry, so that 1000000 follows 999999. Legacy directories keep name order.
+	if validatorCount > 1 && aggregatedLayout == wire.SharePoPLayout {
+		sort.SliceStable(results.Validators, func(i, j int) bool { return results.Validators[i].Nonce < results.Validators[j].Nonce })
+	}
+
 	// Load validator data.
 	currentNonce := ownerNonce
 	for i, validator := range results.Validators {
@@ -62,6 +78,14 @@ func ValidateResultsDir(dir string, validatorCount int, ownerAddress common.Addr
 		}
 		if len(validator.KeyShares.Shares) != 1 {
 			return fmt.Errorf("validator keyshares contains more than one item")
+		}
+		layout, err := wire.KeysharesVersionLayout(validator.KeyShares.Version)
+		if err != nil {
+			return fmt.Errorf("validator keyshares: %w", err)
+		}
+		if validatorCount > 1 && layout != aggregatedLayout {
+			return fmt.Errorf("validator keyshares version %q and aggregated keyshares version %q have different layouts",
+				validator.KeyShares.Version, results.AggregatedKeyShares.Version)
 		}
 		if len(validator.Proofs) != len(validator.KeyShares.Shares[0].Payload.OperatorIDs) {
 			return fmt.Errorf("number of validator proofs does not match operator count %d %d", len(validator.Proofs), len(validator.KeyShares.Shares[0].Payload.OperatorIDs))
@@ -147,6 +171,54 @@ func ValidateResultsDir(dir string, validatorCount int, ownerAddress common.Addr
 		aggregatedProofs = append(aggregatedProofs, validator.Proofs)
 	}
 	return ValidateResults(aggregatedDepositData, aggregatedKeyShares, aggregatedProofs, validatorCount, ownerAddress, ownerNonce, withdrawAddress)
+}
+
+// ResultsDirSummary describes a ceremony directory that ValidateResultsDir accepted.
+type ResultsDirSummary struct {
+	// KeysharesVersion is the version of the keyshares files.
+	KeysharesVersion string
+	// Network is the deployment that the keyshares record, or nil for a legacy version, which
+	// records none.
+	Network *crypto.Network
+	// Amounts holds the deposit amount of each validator, in Gwei.
+	Amounts []uint64
+}
+
+// SummarizeResultsDir returns what a ceremony directory is for. It checks nothing but what it
+// reports; call ValidateResultsDir first.
+func SummarizeResultsDir(dir string) (*ResultsDirSummary, error) {
+	results, err := OpenResultsDir(dir)
+	if err != nil {
+		return nil, fmt.Errorf("failed to open results directory: %w", err)
+	}
+	if len(results.Validators) == 0 {
+		return nil, fmt.Errorf("no validators in directory")
+	}
+	summary := &ResultsDirSummary{}
+	for i, v := range results.Validators {
+		if v.KeyShares == nil || len(v.KeyShares.Shares) != 1 || len(v.DepositData) != 1 || v.DepositData[0] == nil {
+			return nil, fmt.Errorf("validator %d has no keyshares or deposit data", i)
+		}
+		if i == 0 {
+			summary.KeysharesVersion = v.KeyShares.Version
+		} else if v.KeyShares.Version != summary.KeysharesVersion {
+			return nil, fmt.Errorf("validator %d has keyshares version %s, validator 0 has %s", i, v.KeyShares.Version, summary.KeysharesVersion)
+		}
+		summary.Amounts = append(summary.Amounts, v.DepositData[0].Amount)
+		if v.KeyShares.Version != wire.KeysharesVersionV200 {
+			continue
+		}
+		network, err := crypto.SharePoPKeysharesNetwork(v.KeyShares.Shares[0])
+		if err != nil {
+			return nil, fmt.Errorf("validator %d: %w", i, err)
+		}
+		if summary.Network == nil {
+			summary.Network = &network
+		} else if network.Name != summary.Network.Name {
+			return nil, fmt.Errorf("validator %d is on %s, validator 0 on %s", i, network.Name, summary.Network.Name)
+		}
+	}
+	return summary, nil
 }
 
 var regexpValidatorDir = regexp.MustCompile(`^(\d+)-0x([0-9a-f]{96})$`)

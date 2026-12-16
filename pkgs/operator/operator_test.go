@@ -41,9 +41,17 @@ var (
 	operatorKey  = "../../integration_test/certs/localhost.key"
 )
 
+// The Hoodi deployment the operators of these tests serve.
+var (
+	testFork     = [4]byte{0x10, 0x00, 0x09, 0x10}
+	testChainID  = uint64(560048)
+	testContract = [20]byte(common.HexToAddress("0x80b1D93D1b27d0C2f6Bf11F8A29337537De575d2"))
+)
+
 func TestRateLimit(t *testing.T) {
 	version := "test.version"
 	stubClient := &stubs.Client{
+		ChainIDValue: testChainID,
 		CallContractF: func(call ethereum.CallMsg) ([]byte, error) {
 			return nil, nil
 		},
@@ -82,10 +90,12 @@ func TestRateLimit(t *testing.T) {
 			Operators:             parts,
 			T:                     3,
 			WithdrawalCredentials: spec_crypto.WithdrawalCredentials(spec_crypto.ETH1WithdrawalPrefix, common.HexToAddress("0x0000000000000000000000000000000000000009")),
-			Fork:                  [4]byte{0, 0, 0, 0},
 			Owner:                 common.HexToAddress("0x0000000000000000000000000000000000000007"),
 			Nonce:                 0,
 			Amount:                uint64(spec_crypto.MIN_ACTIVATION_BALANCE),
+			Fork:                  testFork,
+			ChainID:               testChainID,
+			ContractAddress:       testContract,
 		}
 		sszinit, err := init.MarshalSSZ()
 		require.NoError(t, err)
@@ -221,6 +231,7 @@ func TestWrongInitiatorSignature(t *testing.T) {
 	ops := wire.OperatorsCLI{}
 	version := "test.version"
 	stubClient := &stubs.Client{
+		ChainIDValue: testChainID,
 		CallContractF: func(call ethereum.CallMsg) ([]byte, error) {
 			return nil, nil
 		},
@@ -266,10 +277,12 @@ func TestWrongInitiatorSignature(t *testing.T) {
 			Operators:             parts,
 			T:                     uint64(threshold), //nolint:gosec // threshold is always small
 			WithdrawalCredentials: spec_crypto.WithdrawalCredentials(spec_crypto.ETH1WithdrawalPrefix, withdraw),
-			Fork:                  [4]byte{0, 0, 0, 0},
 			Owner:                 owner,
 			Nonce:                 0,
 			Amount:                uint64(spec_crypto.MIN_ACTIVATION_BALANCE),
+			Fork:                  testFork,
+			ChainID:               testChainID,
+			ContractAddress:       testContract,
 		}
 		id := spec.NewID()
 		sszinit, err := init.MarshalSSZ()

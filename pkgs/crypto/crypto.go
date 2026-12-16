@@ -7,8 +7,9 @@ import (
 	"github.com/drand/kyber/share"
 	drand_dkg "github.com/drand/kyber/share/dkg"
 	"github.com/ethereum/go-ethereum/common"
-	eth_crypto "github.com/ethereum/go-ethereum/crypto"
 	"github.com/herumi/bls-eth-go-binary/bls"
+
+	spec_crypto "github.com/ssvlabs/dkg-spec/crypto"
 )
 
 var (
@@ -55,10 +56,11 @@ func ResultToValidatorPK(result *drand_dkg.DistKeyShare, suite drand_dkg.Suite) 
 	return pk, nil
 }
 
-// VerifyOwnerNonceSignature check that owner + nonce correctly signed
+// VerifyOwnerNonceSignature checks that sig is the validator key's signature of owner and nonce. The
+// signed message carries the nonce modulo 2^16, as the ceremony signs it and the node checks it.
 func VerifyOwnerNonceSignature(sig []byte, owner common.Address, pubKey []byte, nonce uint64) error {
-	data := fmt.Sprintf("%s:%d", owner.String(), nonce)
-	hash := eth_crypto.Keccak256([]byte(data))
+	root := spec_crypto.RegistrationSignatureRoot(owner, nonce)
+	hash := root[:]
 
 	sign := &bls.Sign{}
 	if err := sign.Deserialize(sig); err != nil {

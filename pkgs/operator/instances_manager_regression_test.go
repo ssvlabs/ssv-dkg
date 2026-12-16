@@ -87,6 +87,7 @@ func newBatchTestEnv(t *testing.T) *batchTestEnv {
 	queried := &[]common.Address{}
 	eth := &recordingClient{
 		Client: &stubs.Client{
+			ChainIDValue: testChainID,
 			CallContractF: func(call ethereum.CallMsg) ([]byte, error) {
 				ret := make([]byte, 32)
 				copy(ret[:4], eip1271.MAGIC_VALUE[:]) // valid EIP-1271 signature
@@ -150,6 +151,9 @@ func (e *batchTestEnv) resignMessage(owner common.Address, validatorPK []byte, p
 			WithdrawalCredentials: eth1Creds(),
 			Owner:                 owner,
 			Amount:                uint64(spec_crypto.MIN_ACTIVATION_BALANCE),
+			Fork:                  testFork,
+			ChainID:               testChainID,
+			ContractAddress:       testContract,
 		},
 		Proofs: proofs,
 	}
@@ -178,6 +182,9 @@ func (e *batchTestEnv) reshareMessage(owner common.Address, validatorPK []byte, 
 			WithdrawalCredentials: eth1Creds(),
 			Owner:                 owner,
 			Amount:                uint64(spec_crypto.MIN_ACTIVATION_BALANCE),
+			Fork:                  testFork,
+			ChainID:               testChainID,
+			ContractAddress:       testContract,
 		},
 		Proofs: proofs,
 	}
@@ -229,10 +236,12 @@ func (e *batchTestEnv) validResignMessage(t *testing.T, owner common.Address, va
 		Operators: e.operators(),
 		Resign: &spec.Resign{
 			ValidatorPubKey:       validatorPK,
-			Fork:                  [4]byte{0, 0, 0, 0}, // mainnet
 			WithdrawalCredentials: eth1Creds(),
 			Owner:                 owner,
 			Amount:                uint64(spec_crypto.MIN_ACTIVATION_BALANCE),
+			Fork:                  testFork,
+			ChainID:               testChainID,
+			ContractAddress:       testContract,
 		},
 		Proofs: []*spec.SignedProof{{Proof: proof, Signature: signature}},
 	}
@@ -269,6 +278,9 @@ func (e *batchTestEnv) validReshareMessage(t *testing.T, owner common.Address, v
 			WithdrawalCredentials: eth1Creds(),
 			Owner:                 owner,
 			Amount:                uint64(spec_crypto.MIN_ACTIVATION_BALANCE),
+			Fork:                  testFork,
+			ChainID:               testChainID,
+			ContractAddress:       testContract,
 		},
 		Proofs: proofs,
 	}
@@ -513,7 +525,7 @@ func TestResignBatchUsesEachMessageOperatorSet(t *testing.T) {
 
 	signedResign := &wire.SignedResign{
 		Messages: []*wire.ResignMessage{
-			env.validResignMessage(t, contractOwner, bytesRepeat(0xAA, 48)),
+			env.validResignMessage(t, contractOwner, blsSharePubKey(t)),
 			foreign,
 		},
 		Signature: bytesRepeat(0x00, 65),

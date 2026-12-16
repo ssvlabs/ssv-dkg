@@ -54,9 +54,16 @@ type OwnerOpts struct {
 	Owner              [20]byte
 	Nonce              uint64
 	Version            []byte
+	// Network is the deployment the instance serves. Every message the instance acts on must name
+	// this deployment's fork version, chain ID and SSV contract.
+	Network crypto.Network
 }
 
 var ErrAlreadyExists = errors.New("duplicate message")
+
+// ErrNetworkMismatch is returned for a message that does not name the deployment its instance is
+// bound to, and for an instance bound to no enabled deployment.
+var ErrNetworkMismatch = errors.New("message does not name the network of this instance")
 
 // LocalOwner as a main structure created for a new DKG initiation ceremony
 type LocalOwner struct {
@@ -77,6 +84,7 @@ type LocalOwner struct {
 	OperatorSecretKey  *rsa.PrivateKey
 	done               chan struct{}
 	version            []byte
+	network            crypto.Network
 }
 
 // New creates a LocalOwner structure. We create it for each new DKG ceremony.
@@ -96,8 +104,28 @@ func New(opts *OwnerOpts) *LocalOwner {
 		done:               make(chan struct{}, 1),
 		Suite:              opts.Suite,
 		version:            opts.Version,
+		network:            opts.Network,
 	}
 	return owner
+}
+
+// Network returns the deployment the instance is bound to.
+func (o *LocalOwner) Network() crypto.Network {
+	return o.network
+}
+
+// checkNetwork returns ErrNetworkMismatch unless the instance is bound to an enabled deployment and
+// the fork version, chain ID and SSV contract are exactly that deployment's.
+func (o *LocalOwner) checkNetwork(fork [4]byte, chainID uint64, contract [20]byte) error {
+	n := o.network
+	if !n.Supported {
+		return fmt.Errorf("%w: the instance is bound to no enabled network", ErrNetworkMismatch)
+	}
+	if n.ForkVersion() != fork || n.ChainID != chainID || [20]byte(n.ContractAddress) != contract {
+		return fmt.Errorf("%w: instance network %s, message fork version 0x%x, chain ID %d, contract 0x%x",
+			ErrNetworkMismatch, n.Name, fork, chainID, contract)
+	}
+	return nil
 }
 
 // StartDKG initializes and starts DKG protocol
@@ -200,6 +228,8 @@ func (o *LocalOwner) PostDKG(res *kyber_dkg.OptionResult) error {
 		o.data.init.Fork,
 		o.data.init.Nonce,
 		phase0.Gwei(o.data.init.Amount),
+		o.network.ChainID,
+		[20]byte(o.network.ContractAddress),
 	)
 	if err != nil {
 		return fmt.Errorf("failed to encrypt BLS share: %w", err)
@@ -225,6 +255,17 @@ func (o *LocalOwner) PostReshare(res *kyber_dkg.OptionResult) error {
 	if res.Error != nil {
 		return fmt.Errorf("dkg protocol failed: %w", res.Error)
 	}
+	// An operator that leaves the committee holds no share of the reshared key and signs nothing.
+	if !isOperator(o.data.reshare.NewOperators, o.ID) {
+		o.Logger.Info("DKG resharing ceremony finished; this operator is not in the new committee")
+		return nil
+	}
+	if res.Result == nil || res.Result.Key == nil || res.Result.Key.Share == nil || res.Result.Key.Share.V == nil {
+		return fmt.Errorf("resharing gave operator %d no share", o.ID)
+	}
+	if err := o.checkReshareOutput(res.Result.Key); err != nil {
+		return err
+	}
 	o.Logger.Info("DKG resharing ceremony finished successfully")
 	// Get BLS partial secret key share from DKG
 	secretKeyBLS, err := crypto.ResultToShareSecretKey(res.Result.Key)
@@ -242,6 +283,8 @@ func (o *LocalOwner) PostReshare(res *kyber_dkg.OptionResult) error {
 		o.data.reshare.Fork,
 		o.data.reshare.Nonce,
 		phase0.Gwei(o.data.reshare.Amount),
+		o.network.ChainID,
+		[20]byte(o.network.ContractAddress),
 	)
 	if err != nil {
 		return err
@@ -265,12 +308,47 @@ func (o *LocalOwner) PostReshare(res *kyber_dkg.OptionResult) error {
 	return nil
 }
 
+// checkReshareOutput checks that a resharing output is this operator's share of the validator key
+// the reshare message names: the key derived from the output's public commitments is that validator
+// key, and the share lies on the committed polynomial at this operator's index.
+func (o *LocalOwner) checkReshareOutput(key *kyber_dkg.DistKeyShare) error {
+	suite := o.Suite.G1().(kyber_dkg.Suite)
+	validatorPK, err := crypto.ResultToValidatorPK(key, suite)
+	if err != nil {
+		return fmt.Errorf("failed to derive validator public key from resharing output: %w", err)
+	}
+	if !bytes.Equal(validatorPK.Serialize(), o.data.reshare.ValidatorPubKey) {
+		return fmt.Errorf("resharing output is for validator public key %x, not %x", validatorPK.Serialize(), o.data.reshare.ValidatorPubKey)
+	}
+	index := int(o.ID - 1) //nolint:gosec // operator IDs are small
+	if key.Share.I != index {
+		return fmt.Errorf("resharing output share has index %d, want %d", key.Share.I, index)
+	}
+	pubPoly := kyber_share.NewPubPoly(suite, suite.Point().Base(), key.Commitments())
+	if !pubPoly.Eval(index).V.Equal(suite.Point().Mul(key.Share.V, nil)) {
+		return fmt.Errorf("resharing output share of operator %d is not on the committed polynomial", o.ID)
+	}
+	return nil
+}
+
+func isOperator(ops []*spec.Operator, id uint64) bool {
+	for _, op := range ops {
+		if op.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
 // Init function creates an interface for DKG (board) which process protocol messages
 // Here we randomly create a point at G1 as a DKG public key for the node
 func (o *LocalOwner) Init(reqID [24]byte, init *spec.Init) (*wire.Transport, error) {
 	// sanity check
 	if o.data != nil {
 		return nil, fmt.Errorf("data already exist at local instance: %v", o.data)
+	}
+	if err := o.checkNetwork(init.Fork, init.ChainID, init.ContractAddress); err != nil {
+		return nil, err
 	}
 	o.data = &DKGdata{
 		reqID: reqID,
@@ -612,6 +690,9 @@ func (o *LocalOwner) Resign(reqID [24]byte, r *wire.ResignMessage) (*wire.Transp
 	if err := spec.ValidateResignMessage(r.Resign, self, r.Proofs[position]); err != nil {
 		return nil, fmt.Errorf("failed to validate resign message: %w", err)
 	}
+	if err := o.checkNetwork(r.Resign.Fork, r.Resign.ChainID, r.Resign.ContractAddress); err != nil {
+		return nil, err
+	}
 	prShare, err := o.decryptFunc(r.Proofs[position].Proof.EncryptedShare)
 	if err != nil {
 		return nil, fmt.Errorf("failed to decrypt encrypted share: %w", err)
@@ -620,6 +701,10 @@ func (o *LocalOwner) Resign(reqID [24]byte, r *wire.ResignMessage) (*wire.Transp
 	err = secretKeyBLS.SetHexString(string(prShare))
 	if err != nil {
 		return nil, fmt.Errorf("failed to deserialize private share bytes to BLS secret key: %w", err)
+	}
+	// the decrypted share must be the share the proof commits to
+	if !bytes.Equal(secretKeyBLS.GetPublicKey().Serialize(), r.Proofs[position].Proof.SharePubKey) {
+		return nil, fmt.Errorf("decrypted share does not match the share public key of the proof")
 	}
 	result, err := spec.BuildResult(
 		o.ID,
@@ -632,6 +717,8 @@ func (o *LocalOwner) Resign(reqID [24]byte, r *wire.ResignMessage) (*wire.Transp
 		r.Resign.Fork,
 		r.Resign.Nonce,
 		phase0.Gwei(r.Resign.Amount),
+		o.network.ChainID,
+		[20]byte(o.network.ContractAddress),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to build results message: %w", err)
@@ -653,6 +740,9 @@ func (o *LocalOwner) Reshare(reqID [24]byte, reshare *spec.Reshare, commitsPoint
 	// sanity check
 	if o.data != nil {
 		return nil, fmt.Errorf("data already exist at local instance: %v", o.data)
+	}
+	if err := o.checkNetwork(reshare.Fork, reshare.ChainID, reshare.ContractAddress); err != nil {
+		return nil, err
 	}
 	o.data = &DKGdata{
 		reqID:   reqID,

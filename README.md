@@ -1,5 +1,18 @@
 # `ssv-dkg`
 
+> [!IMPORTANT]
+> **This is a pre-release of ssv-dkg v4 for the SSV Glamsterdam fork on Hoodi.**
+>
+> - This version produces keyshares in the share proof of possession (PoP) layout: every operator signs a BLS proof of possession of its key share, the proofs are appended to the `sharesData` of the keyshares file, and the file has version `v2.0.0`.
+> - SSV nodes reject this layout before the SSV Glamsterdam fork is active on their network, so keyshares made with this version can be registered only after the fork.
+> - For a network that has not activated the SSV Glamsterdam fork yet, use ssv-dkg v3.1.1.
+> - Every operator of a cluster has to run this version: operators refuse requests from an initiator that runs another version, so an init or a resign fails when any operator of the cluster runs another version. A reshare needs every operator of the new committee on this version; an operator that is only in the old committee and runs another version counts as a missing old operator, and the reshare continues while the other old operators still reach the old threshold.
+> - Keyshares made before the SSV Glamsterdam fork (with v3.1.1 or earlier) have the old layout. To register such a validator after the fork, run a resign ceremony with this version, using the `proofs.json` of the original ceremony and a new owner signature (see [Owner signature for resign and reshare](#owner-signature-for-resign-and-reshare)).
+> - Supported networks: `hoodi` and `hoodi-stage` (the Hoodi staging deployment, on the same chain with its own SSV contract).
+> - Refused networks: `mainnet`, `prater`, `sepolia`, `holesky` and any other name. Use ssv-dkg v3.1.1 for these networks.
+> - The `--network` option defaults to `mainnet`, which this version refuses, so always set it: `--network hoodi` or `--network hoodi-stage` on the command line, or `network:` in the YAML file.
+> - For `mainnet` the tool prints `network "mainnet" is not supported by this version of ssv-dkg, which produces keyshares for the SSV Glamsterdam fork; supported networks: hoodi, hoodi-stage; use ssv-dkg v3.1.1 for mainnet`, and the same with their own name for `prater`, `sepolia` and `holesky`. An unknown name prints, for example, `unknown network "devnet"; supported networks: hoodi, hoodi-stage`.
+
 - [`ssv-dkg`](#ssv-dkg)
   - [DKG](#dkg)
     - [DKG tool by SSV](#dkg-tool-by-ssv)
@@ -30,6 +43,9 @@
         - [Launch with command line parameters](#launch-with-command-line-parameters-2)
         - [Launch with YAML config file](#launch-with-yaml-config-file-2)
     - [Update Operator metadata](#update-operator-metadata)
+  - [Owner signature for resign and reshare](#owner-signature-for-resign-and-reshare)
+    - [What changed in this version](#what-changed-in-this-version)
+    - [Examples](#examples)
   - [Example](#example)
   - [Flow Description:](#flow-description)
     - [Note on DKG instance management](#note-on-dkg-instance-management)
@@ -124,7 +140,7 @@ Before initiate a DKG ceremony it's advised to check if all participating operat
 
 ```sh
 docker run --name ssv_dkg_health -v "<PATH_TO_OPERATORS_INFO_FILE_DIR>":/data -it \
-"ssvlabs/ssv-dkg:latest" ping --operatorsInfoPath /data/operators_info.json && \
+"ssvlabs/ssv-dkg:v4.0.0-hoodi.0" ping --operatorsInfoPath /data/operators_info.json && \
 docker rm ssv_dkg_health
 ```
 
@@ -132,7 +148,7 @@ To ping only a subset of operators, pass their endpoints explicitly:
 
 ```sh
 docker run --name ssv_dkg_health \
-"ssvlabs/ssv-dkg:latest" ping --operatorsInfoPath /data/operators_info.json --ip https://141.94.143.182:3030,https://209.35.77.243:12015,https://51.81.109.67:3030,https://80.181.85.114:3030,https://148.113.20.206:3030 && \
+"ssvlabs/ssv-dkg:v4.0.0-hoodi.0" ping --operatorsInfoPath /data/operators_info.json --ip https://141.94.143.182:3030,https://209.35.77.243:12015,https://51.81.109.67:3030,https://80.181.85.114:3030,https://148.113.20.206:3030 && \
 docker rm ssv_dkg_health
 ```
 
@@ -152,6 +168,8 @@ There are a couple of options to launch the DKG tool:
 
 It is advised launching the tool as a Docker image as it is the most convenient way and only requires to have Docker installed. The team builds a Docker image with every release of the tool.
 
+Run the image of the release you need by its version tag, `ssvlabs/ssv-dkg:v4.0.0-hoodi.0` in the examples below. A pre-release such as this one is published only under its own version tag; the `latest` tag moves only with stable releases, so it does not select this version.
+
 #### Launch with Docker and YAML file
 
 All of the necessary configuration information can be provided in a YAML file (referenced as `init.yaml` from now on).
@@ -165,7 +183,7 @@ withdrawAddress: "0xa1a66cc5d309f19fb2fda2b7601b223053d0f7f4" # ETH1 withdrawal 
 # compounding: true # use 0x02 compounding withdrawal credentials instead of 0x01 (default: false)
 owner: "0xb64923DA2c1A9907AdC63617d882D824033a091c" # address of owner of the Cluster that will manage the validator on ssv.network
 nonce: 0 # owner nonce for the SSV contract (default: 0)
-network: "holesky" # network name (default: mainnet)
+network: "hoodi" # network name: hoodi or hoodi-stage (the default, mainnet, is refused by this version)
 operatorsInfo: '[{"id": 1,"public_key": "LS0tLS1CRUdJTiBSU0....","ip": "https://localhost:3030"}, {"id": 2,"public_key": "LS0tLS1CRUdJTiBSU0....","ip": "https://localhost:3030"},...]' # raw content of the JSON file with operators information
 # Alternatively:
 # operatorsInfoPath: /data/initiator/operators_info.json
@@ -186,7 +204,7 @@ You can keep track of this counter yourself, or you can use the `ssv-scanner` to
 ```sh
 docker run --name ssv_dkg_initiator \
 -v "<PATH_TO_FOLDER_WITH_CONFIG_FILES>":/data -it \
-"ssvlabs/ssv-dkg:latest" init \
+"ssvlabs/ssv-dkg:v4.0.0-hoodi.0" init \
 --configPath /data/config/init.yaml && \
 docker rm ssv_dkg_initiator
 ```
@@ -200,11 +218,11 @@ Due to Windows operating system's [limitation](https://learn.microsoft.com/en-us
 
 #### Build from source
 
-To build from source you'll need to have Go version 1.27.4 installed on your system
+To build from source you'll need to have Go version 1.27.5 installed on your system
 
 ##### Build
 
-A prerequisite for this is to have `go` version 1.27.4 installed on the system, and an optional requirement is to have the `make` tool installed as well (alternatively you could run the corresponding command defined in the `Makefile`).
+A prerequisite for this is to have `go` version 1.27.5 installed on the system, and an optional requirement is to have the `make` tool installed as well (alternatively you could run the corresponding command defined in the `Makefile`).
 
 ```sh
 make install
@@ -216,23 +234,23 @@ The Initiator provides the initial details needed to run DKG between all operato
 
 ```sh
 ssv-dkg init \
-          --validators 10
+          --validators 10 \
           --operatorIDs 1,2,3,4 \
-          --operatorsInfo: '[{"id": 1,"public_key": "LS0tLS1CRUdJTiBSU0....","ip": "https://localhost:3030"}, {"id": 2,"public_key": "LS0tLS1CRUdJTiBSU0....","ip": "https://localhost:3030"},...]'
-           # Alternatively:
-           # --operatorsInfoPath ./operators_info.json \
+          --operatorsInfo '[{"id": 1,"public_key": "LS0tLS1CRUdJTiBSU0....","ip": "https://localhost:3030"}, {"id": 2,"public_key": "LS0tLS1CRUdJTiBSU0....","ip": "https://localhost:3030"},...]' \
           --owner 0x81592c3de184a3e2c0dcb5a261bc107bfa91f494 \
           --nonce 4 \
           --withdrawAddress 0xa1a66cc5d309f19fb2fda2b7601b223053d0f7f4  \
           --compounding \
           --amount 2048000000000 \
-          --network "holesky" \
+          --network "hoodi" \
           --outputPath ./output \
           --logLevel info \
           --logFormat json \
           --logLevelFormat capitalColor \
           --logFilePath ./initiator_logs/debug.log
 ```
+
+Instead of `--operatorsInfo`, you can pass the path of the operators file with `--operatorsInfoPath ./operators_info.json`.
 
 Here's an explanation of each parameter:
 
@@ -247,7 +265,7 @@ Here's an explanation of each parameter:
 | `--withdrawAddress`   | address                                   | ETH1 withdrawal address for the validator                                                      |
 | `--compounding`       | bool                                      | Use 0x02 compounding withdrawal credentials instead of 0x01 (default: `false`)                 |
 | `--amount`            | int                                       | Amount of the deposit in Gwei (default 32000000000)                                            |
-| `--network`           | mainnet / prater / holesky / hoodi        | Network name (default: `mainnet`)                                                              |
+| `--network`           | hoodi / hoodi-stage                       | Network name. The default, `mainnet`, is refused by this version, so set it                    |
 | `--outputPath`        | string                                    | Path to store the output files (default `./output`)                                            |
 | `--configPath`        | string                                    | Path to config file, i.e. `init.yaml`. If not supplied command line parameters are being used. |
 | `--logLevel`          | debug / info / warning / error / critical | Logger's log level (default: `debug`)                                                          |
@@ -390,6 +408,8 @@ There are a couple of options to launch the DKG tool:
 
 It is advised launching the tool as a Docker image as it is the most convenient way and only requires to have Docker installed. The team builds a Docker image with every release of the tool.
 
+Run the image of the release you need by its version tag, `ssvlabs/ssv-dkg:v4.0.0-hoodi.0` in the examples below. A pre-release such as this one is published only under its own version tag; the `latest` tag moves only with stable releases, so it does not select this version.
+
 #### Launch with Docker and YAML file
 
 All of the necessary configuration information can be provided in a YAML file (referenced as `operator.config.yaml` from now on).
@@ -417,6 +437,7 @@ logFormat: json
 logLevelFormat: capitalColor
 logFilePath: /data/debug.log
 outputPath: /data/output
+ethEndpointURL: http://ethnode:8545 # Ethereum node of the network the operator serves
 ```
 
 > ℹ️ In the config file above, `/data/` represents the container's shared volume created by the docker command itself with the `-v` option.
@@ -426,7 +447,7 @@ Under the assumption that all the necessary files (`encrypted_private_key.json`,
 ```sh
 docker run --restart unless-stopped --name ssv_dkg -p 3030:3030  \
 -v "<PATH_TO_FOLDER_WITH_CONFIG_FILES>":/data -u `id -u $USER` -it \
-"ssvlabs/ssv-dkg:latest" start-operator --configPath /data/operator.config.yaml
+"ssvlabs/ssv-dkg:v4.0.0-hoodi.0" start-operator --configPath /data/operator.config.yaml
 ```
 
 Just make sure to substitute `<PATH_TO_FOLDER_WITH_CONFIG_FILES>` with the actual folder containing all the files.
@@ -435,11 +456,11 @@ You can, of course, change the configuration above to one that suits you better,
 
 #### Build from source
 
-To build from source you'll need to have Go version 1.27.4 installed on your system
+To build from source you'll need to have Go version 1.27.5 installed on your system
 
 ##### Build
 
-A prerequisite for this is to have `go` version 1.27.4 installed on the system, and an optional requirement is to have the `make` tool installed as well (alternatively you could run the corresponding command defined in the `Makefile`).
+A prerequisite for this is to have `go` version 1.27.5 installed on the system, and an optional requirement is to have the `make` tool installed as well (alternatively you could run the corresponding command defined in the `Makefile`).
 
 ```sh
 make install
@@ -486,6 +507,7 @@ Here's an explanation of each parameter:
 | --logFormat       | json / console                            | Logger's encoding (default: `json`)                                     |
 | --logLevelFormat  | capitalColor / capital / lowercase        | Logger's level format (default: `capitalColor`)                         |
 | --logFilePath     | string                                    | Path to file where logs should be written (default: `./data/debug.log`) |
+| --ethEndpointURL  | string                                    | Ethereum node used to check owner signatures and the chain ID of resign and reshare requests; a node of the network the operator serves (default: `http://127.0.0.1:8545`) |
 
 ##### Launch with YAML config file
 
@@ -519,6 +541,94 @@ If the `--configPath` parameter is not provided, `ssv-dkg` will be using flags.
 Once the DKG tool is up and running, please make sure to update your operator metadata, and provide your DKG Operator endpoint, in the form of `protocol:ip:port` (if you have a domain name, instead of an `ip` that works as well).
 
 Please head over to [the Operator User guide on how to update metadata](https://docs.ssv.network/operator-user-guides/operator-management/setting-operator-metadata) and follow the instructions
+
+## Owner signature for resign and reshare
+
+A resign or reshare ceremony needs the validator owner's signature over a hash of the requested messages. Generate the hash with `ssv-dkg generate-resign-msg` or `ssv-dkg generate-reshare-msg`, with the same options you will pass to the ceremony command. The command writes the hash, 64 lowercase hex characters without `0x`, to `resign.txt` or `reshare.txt` in its output directory. The owner signs those 64 characters as an EIP-191 personal message (`keccak256("\x19Ethereum Signed Message:\n64" || hex)`), and the signature is passed to the ceremony with `ssv-dkg resign --signatures` or `ssv-dkg reshare --signatures`. Operators check it by address recovery for an externally owned account and with EIP-1271 `isValidSignature` for a contract wallet.
+
+### What changed in this version
+
+The signed messages now name the network the validator is registered on. Two fields are appended after `Amount` to the `Resign` and `Reshare` SSZ containers:
+
+- `ChainID`: `uint64`, little-endian like every SSZ integer;
+- `ContractAddress`: `Vector[byte, 20]`, the address of the SSV network contract.
+
+Both come from the network selected with `--network`: chain ID 560048 for `hoodi` and `hoodi-stage`, contract `0x80b1D93D1b27d0C2f6Bf11F8A29337537De575d2` for `hoodi` and `0xA1563c18f5d95E82c5BA0512416722EA8243Ae27` for `hoodi-stage`. They cannot be set separately. Every older field keeps its position and type, and `ResignMessage`, `ReshareMessage`, `Proof` and `SignedProof` are unchanged.
+
+The hash is computed as before: build one `ResignMessage` or `ReshareMessage` per validator, in the order of the validators in the proofs file, with the owner nonce increasing by one per validator; concatenate their SSZ encodings with no separator; take `keccak256`. Only the two added fields change the bytes. A hash or signature made with v3.1.1 is therefore not valid for this version, and one made for `hoodi` is not valid for `hoodi-stage`.
+
+In the tables, Start and End are byte positions in the fixed part of the container (End excluded); a variable-size field takes a 4-byte little-endian offset there, and its bytes follow the fixed part in field order. The dkg-spec README documents the full wire format and the message bytes of the examples below.
+
+#### `Resign`
+
+| # | Field | SSZ type | Start | End |
+|---|---|---|---|---|
+| 0 | `ValidatorPubKey` | Vector[byte, 48] | 0 | 48 |
+| 1 | `Fork` | Vector[byte, 4] | 48 | 52 |
+| 2 | `WithdrawalCredentials` | List[byte, 32], offset | 52 | 56 |
+| 3 | `Owner` | Vector[byte, 20] | 56 | 76 |
+| 4 | `Nonce` | uint64 | 76 | 84 |
+| 5 | `Amount` | uint64 | 84 | 92 |
+| 6 | `ChainID` | uint64 | 92 | 100 |
+| 7 | `ContractAddress` | Vector[byte, 20] | 100 | 120 |
+
+The fixed part is 120 bytes, followed by the withdrawal credentials.
+
+#### `Reshare`
+
+| # | Field | SSZ type | Start | End |
+|---|---|---|---|---|
+| 0 | `ValidatorPubKey` | Vector[byte, 48] | 0 | 48 |
+| 1 | `OldOperators` | List[Operator, 13], offset | 48 | 52 |
+| 2 | `NewOperators` | List[Operator, 13], offset | 52 | 56 |
+| 3 | `OldT` | uint64 | 56 | 64 |
+| 4 | `NewT` | uint64 | 64 | 72 |
+| 5 | `Fork` | Vector[byte, 4] | 72 | 76 |
+| 6 | `WithdrawalCredentials` | List[byte, 32], offset | 76 | 80 |
+| 7 | `Owner` | Vector[byte, 20] | 80 | 100 |
+| 8 | `Nonce` | uint64 | 100 | 108 |
+| 9 | `Amount` | uint64 | 108 | 116 |
+| 10 | `ChainID` | uint64 | 116 | 124 |
+| 11 | `ContractAddress` | Vector[byte, 20] | 124 | 144 |
+
+The fixed part is 144 bytes, followed by the old operators, the new operators and the withdrawal credentials.
+
+### Examples
+
+These are the `resign_single` and `reshare_single` examples of the dkg-spec README. They use the test operators 1 to 8 of dkg-spec's `testing/fixtures` (`GenerateOperators`), saved with their IDs and base64 RSA public keys in `operators_info.json`, and the RSA-signed ceremony proofs of its 4-operator validator (`TestOperator1Proof4Operators` to `TestOperator4Proof4Operators`), saved in `proofs.json`. The operator endpoints in `operators_info.json` are not part of the hash.
+
+```sh
+ssv-dkg generate-resign-msg \
+          --network hoodi \
+          --operatorIDs 1,2,3,4 \
+          --operatorsInfoPath ./operators_info.json \
+          --proofsFilePath ./proofs.json \
+          --owner 0x9732188A963470668C5c2DA5F889F44394a2Ad95 \
+          --withdrawAddress 0x9732188A963470668C5c2DA5F889F44394a2Ad95 \
+          --nonce 1 \
+          --amount 32000000000 \
+          --outputPath ./output
+```
+
+`./output/resign.txt` then holds `31de07a919e1a4dfed4891ebcf570e73e991df7cdeb8c235d669b3ded8aef139`.
+
+```sh
+ssv-dkg generate-reshare-msg \
+          --network hoodi \
+          --operatorIDs 1,2,3,4 \
+          --newOperatorIDs 5,6,7,8 \
+          --operatorsInfoPath ./operators_info.json \
+          --proofsFilePath ./proofs.json \
+          --owner 0x9732188A963470668C5c2DA5F889F44394a2Ad95 \
+          --withdrawAddress 0x9732188A963470668C5c2DA5F889F44394a2Ad95 \
+          --nonce 1 \
+          --amount 32000000000 \
+          --outputPath ./output
+```
+
+`./output/reshare.txt` then holds `d6ab4b69df2eff479d6d36a23647669a81b22cdf8cb3d226d8d187f67027c0c4`.
+
+With `--network hoodi-stage` the same inputs give different hashes.
 
 ## Example
 

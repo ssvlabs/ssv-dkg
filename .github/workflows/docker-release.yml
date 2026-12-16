@@ -39,7 +39,7 @@ jobs:
           push: true
           tags: |
             ssvlabs/ssv-dkg:${{ github.ref_name }}
-            ssvlabs/ssv-dkg:latest
+            ${{ !contains(github.ref_name, '-') && 'ssvlabs/ssv-dkg:latest' || '' }}
           build-args: |
             VERSION=${{ github.ref_name }}
           cache-from: type=gha

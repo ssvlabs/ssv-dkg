@@ -21,6 +21,7 @@ func TestResignValidEOASig(t *testing.T) {
 	t.Parallel()
 	env := setupEIP1271Test(t, "./stubs", func(_ common.Address) *stubs.Client {
 		return &stubs.Client{
+			ChainIDValue: testChainID,
 			CallContractF: func(call ethereum.CallMsg) ([]byte, error) {
 				return nil, nil
 			},
@@ -32,7 +33,7 @@ func TestResignValidEOASig(t *testing.T) {
 		rMsg, err := env.clnt.ConstructResignMessage(
 			[]uint64{11, 22, 33, 44},
 			signedProofs[0][0].Proof.ValidatorPubKey,
-			"mainnet",
+			testNetwork,
 			eth1Creds(env.withdraw),
 			env.owner,
 			10,
@@ -53,6 +54,7 @@ func TestResignInvalidEOASig(t *testing.T) {
 	withdraw := common.HexToAddress("0x81592c3de184a3e2c0dcb5a261bc107bfa91f494")
 	var nonce uint64
 	stubClient := &stubs.Client{
+		ChainIDValue: testChainID,
 		CallContractF: func(call ethereum.CallMsg) ([]byte, error) {
 			return nil, nil
 		},
@@ -80,7 +82,7 @@ func TestResignInvalidEOASig(t *testing.T) {
 		_, err = c.ConstructResignMessage(
 			ids,
 			invalidSignedProofs[0][0].Proof.ValidatorPubKey,
-			"mainnet",
+			testNetwork,
 			eth1Creds(withdraw),
 			[20]byte{},
 			nonce,
@@ -94,6 +96,7 @@ func TestResignValidContractSig(t *testing.T) {
 	t.Parallel()
 	env := setupEIP1271Test(t, "./stubs", func(owner common.Address) *stubs.Client {
 		return &stubs.Client{
+			ChainIDValue: testChainID,
 			CallContractF: func(call ethereum.CallMsg) ([]byte, error) {
 				ret := make([]byte, 32) // needs to be 32 byte for packing
 				copy(ret[:4], eip1271.MAGIC_VALUE[:])
@@ -110,7 +113,7 @@ func TestResignValidContractSig(t *testing.T) {
 		rMsg, err := env.clnt.ConstructResignMessage(
 			[]uint64{11, 22, 33, 44},
 			signedProofs[0][0].Proof.ValidatorPubKey,
-			"mainnet",
+			testNetwork,
 			eth1Creds(env.withdraw),
 			env.owner,
 			10,
@@ -129,6 +132,7 @@ func TestResignInvalidContractSig(t *testing.T) {
 	t.Parallel()
 	env := setupEIP1271Test(t, "./stubs", func(owner common.Address) *stubs.Client {
 		return &stubs.Client{
+			ChainIDValue: testChainID,
 			CallContractF: func(call ethereum.CallMsg) ([]byte, error) {
 				ret := make([]byte, 32) // needs to be 32 byte for packing
 				copy(ret[:4], eip1271.InvalidSigValue[:])
@@ -145,7 +149,7 @@ func TestResignInvalidContractSig(t *testing.T) {
 		rMsg, err := env.clnt.ConstructResignMessage(
 			[]uint64{11, 22, 33, 44},
 			signedProofs[0][0].Proof.ValidatorPubKey,
-			"holesky",
+			testNetwork,
 			eth1Creds(env.withdraw),
 			env.owner,
 			10,

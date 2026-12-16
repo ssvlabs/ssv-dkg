@@ -35,3 +35,6 @@ examples/*/output/*
 # Node.js (for utils/ JS helpers)
 node_modules/
 *.log
+
+# Local planning notes, never committed
+/plans/
